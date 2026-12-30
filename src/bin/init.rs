@@ -22,6 +22,16 @@ extern "C" {
     fn setpgid(pid: i32, pgid: i32) -> i32;
     fn _exit(status: i32) -> !;
     fn signal(signum: i32, handler: usize) -> usize;
+    fn socket(domain: i32, kind: i32, protocol: i32) -> i32;
+    fn bind(fd: i32, address: *const SockAddrUn, length: u32) -> i32;
+    fn listen(fd: i32, backlog: i32) -> i32;
+    fn accept(fd: i32, address: *mut SockAddrUn, length: *mut u32) -> i32;
+    fn close(fd: i32) -> i32;
+    fn dup2(oldfd: i32, newfd: i32) -> i32;
+    fn chown(path: *const i8, uid: u32, gid: u32) -> i32;
+    fn chmod(path: *const i8, mode: u32) -> i32;
+    fn poll(fds: *mut PollFd, count: u64, timeout: i32) -> i32;
+    fn unlink(path: *const i8) -> i32;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +82,18 @@ struct Service {
     restart: RestartPolicy,
     backoff_ms: u64,
     timer: Option<TimerConfig>,
+    socket: Option<SocketConfig>,
+}
+
+#[derive(Clone, Debug)]
+struct SocketConfig {
+    path: String,
+    stream: bool,
+    uid: u32,
+    gid: u32,
+    mode: u32,
+    backlog: i32,
+    fd: i32,
 }
 
 #[derive(Debug)]
@@ -86,6 +108,8 @@ struct RunningService {
 struct WakeConfig {
     #[serde(default)]
     timer: Option<TimerDefinition>,
+    #[serde(default)]
+    socket: Option<SocketDefinition>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -95,6 +119,40 @@ struct TimerDefinition {
     interval_ms: u64,
     #[serde(default)]
     one_shot: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct SocketDefinition {
+    path: String,
+    #[serde(default = "default_socket_type")]
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    uid: u32,
+    #[serde(default)]
+    gid: u32,
+    #[serde(default = "default_socket_mode")]
+    mode: String,
+    #[serde(default = "default_socket_backlog")]
+    backlog: i32,
+    #[serde(default = "default_socket_fd")]
+    fd: i32,
+}
+
+fn default_socket_type() -> String {
+    "stream".to_string()
+}
+
+fn default_socket_mode() -> String {
+    "0660".to_string()
+}
+
+fn default_socket_backlog() -> i32 {
+    16
+}
+
+fn default_socket_fd() -> i32 {
+    3
 }
 
 #[derive(Clone, Debug)]
@@ -109,6 +167,26 @@ struct TimerState {
     config: TimerConfig,
     next_at: Option<Instant>,
     wake_pending: bool,
+}
+
+struct SocketState {
+    service: Service,
+    config: SocketConfig,
+    listener_fd: i32,
+    wake_pending: bool,
+}
+
+#[repr(C)]
+struct SockAddrUn {
+    family: u16,
+    path: [i8; 108],
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: i32,
+    events: i16,
+    revents: i16,
 }
 
 fn init_message() -> &'static str {
@@ -138,7 +216,7 @@ fn load_service(path: &Path) -> Result<Service, String> {
         return Err(format!("{}: service.command cannot be empty", path.display()));
     }
 
-    let timer = match file.wake.and_then(|wake| wake.timer) {
+    let timer = match file.wake.as_ref().and_then(|wake| wake.timer.as_ref()) {
         Some(timer) => {
             if timer.interval_ms == 0 {
                 return Err(format!("{}: wake.timer.interval_ms must be greater than zero", path.display()));
@@ -152,6 +230,40 @@ fn load_service(path: &Path) -> Result<Service, String> {
         None => None,
     };
 
+    let socket = match file.wake.as_ref().and_then(|wake| wake.socket.as_ref()) {
+        Some(socket) => {
+            if timer.is_some() {
+                return Err(format!("{}: timer and socket wake sources cannot be combined", path.display()));
+            }
+            if socket.path.is_empty() || socket.path.as_bytes().len() >= 108 {
+                return Err(format!("{}: wake.socket.path must contain 1 to 107 bytes", path.display()));
+            }
+            let stream = match socket.kind.to_ascii_lowercase().as_str() {
+                "stream" => true,
+                "dgram" => false,
+                kind => return Err(format!("{}: unknown socket type: {}", path.display(), kind)),
+            };
+            if !(1..=4096).contains(&socket.backlog) {
+                return Err(format!("{}: wake.socket.backlog must be between 1 and 4096", path.display()));
+            }
+            if socket.fd < 3 {
+                return Err(format!("{}: wake.socket.fd must be at least 3", path.display()));
+            }
+            let mode = u32::from_str_radix(socket.mode.trim_start_matches("0o"), 8)
+                .map_err(|_| format!("{}: wake.socket.mode must be octal", path.display()))?;
+            Some(SocketConfig {
+                path: socket.path.clone(),
+                stream,
+                uid: socket.uid,
+                gid: socket.gid,
+                mode,
+                backlog: socket.backlog,
+                fd: socket.fd,
+            })
+        }
+        None => None,
+    };
+
     Ok(Service {
         name: definition.name,
         command: definition.command,
@@ -160,6 +272,7 @@ fn load_service(path: &Path) -> Result<Service, String> {
             .map_err(|error| format!("{}: {error}", path.display()))?,
         backoff_ms: definition.backoff_ms,
         timer,
+        socket,
     })
 }
 
@@ -186,6 +299,10 @@ fn c_string(value: &str) -> Result<CString, String> {
 }
 
 fn spawn(service: &Service) -> Result<i32, String> {
+    spawn_with_listener(service, None)
+}
+
+fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> Result<i32, String> {
     let command = c_string(&service.command)?;
     let mut c_args = Vec::<CString>::new();
     c_args.push(c_string(&service.command)?);
@@ -204,6 +321,13 @@ fn spawn(service: &Service) -> Result<i32, String> {
     if pid == 0 {
         unsafe {
             let _ = setpgid(0, 0);
+        }
+        if let Some((listener_fd, target_fd)) = listener {
+            unsafe {
+                if dup2(listener_fd, target_fd) < 0 {
+                    _exit(127);
+                }
+            }
         }
         let argv = c_args
             .iter()
@@ -314,6 +438,75 @@ fn term_and_reap(running: &mut BTreeMap<i32, RunningService>) {
     running.clear();
 }
 
+fn create_socket(config: &SocketConfig) -> Result<i32, String> {
+    let kind = if config.stream { 1 } else { 2 };
+    // SAFETY: socket() returns a valid Linux file descriptor or -1.
+    let listener = unsafe { socket(1, kind, 0) };
+    if listener < 0 {
+        return Err(format!("socket() failed for {}", config.path));
+    }
+
+    let path_bytes = config.path.as_bytes();
+    let mut address = SockAddrUn {
+        family: 1,
+        path: [0; 108],
+    };
+    for (index, byte) in path_bytes.iter().enumerate() {
+        address.path[index] = *byte as i8;
+    }
+
+    // SAFETY: address is a valid SockAddrUn with a bounded, NUL-terminated
+    // path and remains alive for bind().
+    let path = c_string(&config.path)?;
+    unsafe {
+        let _ = unlink(path.as_ptr());
+        if bind(listener, &address, 2 + path_bytes.len() as u32) < 0 {
+            let _ = close(listener);
+            return Err(format!("bind() failed for {}", config.path));
+        }
+        if chown(path.as_ptr(), config.uid, config.gid) < 0 {
+            let _ = close(listener);
+            return Err(format!("chown() failed for {}", config.path));
+        }
+        if chmod(path.as_ptr(), config.mode) < 0 {
+            let _ = close(listener);
+            return Err(format!("chmod() failed for {}", config.path));
+        }
+        if config.stream && listen(listener, config.backlog) < 0 {
+            let _ = close(listener);
+            return Err(format!("listen() failed for {}", config.path));
+        }
+    }
+    Ok(listener)
+}
+
+fn socket_has_event(listener: i32) -> bool {
+    let mut poll_fd = PollFd {
+        fd: listener,
+        events: 1,
+        revents: 0,
+    };
+    // SAFETY: poll_fd is valid for the duration of poll() and count is one.
+    unsafe { poll(&mut poll_fd, 1, 0) > 0 && poll_fd.revents & 1 != 0 }
+}
+
+fn consume_stream_connection(listener: i32, stream: bool) {
+    if stream {
+        let mut address = SockAddrUn {
+            family: 1,
+            path: [0; 108],
+        };
+        let mut length = std::mem::size_of::<SockAddrUn>() as u32;
+        // SAFETY: accept() receives writable address storage and a valid length.
+        let connection = unsafe { accept(listener, &mut address, &mut length) };
+        if connection >= 0 {
+            unsafe {
+                let _ = close(connection);
+            }
+        }
+    }
+}
+
 fn run_init() -> i32 {
     println!("{}", init_message());
     install_shutdown_handlers();
@@ -329,6 +522,7 @@ fn run_init() -> i32 {
 
     let mut running = BTreeMap::<i32, RunningService>::new();
     let mut timer_states = BTreeMap::<String, TimerState>::new();
+    let mut socket_states = BTreeMap::<String, SocketState>::new();
     let booted_at = Instant::now();
     for service in services {
         if let Some(timer) = &service.timer {
@@ -341,6 +535,23 @@ fn run_init() -> i32 {
                     wake_pending: false,
                 },
             );
+            continue;
+        }
+        if let Some(socket) = &service.socket {
+            match create_socket(socket) {
+                Ok(listener_fd) => {
+                    socket_states.insert(
+                        service.name.clone(),
+                        SocketState {
+                            service: service.clone(),
+                            config: socket.clone(),
+                            listener_fd,
+                            wake_pending: false,
+                        },
+                    );
+                }
+                Err(error) => eprintln!("HasardOS init: cannot create socket wake {}: {}", service.name, error),
+            }
             continue;
         }
         match spawn(&service) {
@@ -384,25 +595,41 @@ fn run_init() -> i32 {
                 } else if timer_states
                     .get(&entry.service.name)
                     .is_some_and(|timer| timer.wake_pending)
+                    || socket_states
+                        .get(&entry.service.name)
+                        .is_some_and(|socket| socket.wake_pending)
                 {
-                    match spawn(&entry.service) {
+                    let name = entry.service.name.clone();
+                    let listener = socket_states
+                        .get(&name)
+                        .map(|socket| (socket.listener_fd, socket.config.fd));
+                    let wake_result = match listener {
+                        Some(listener) => spawn_with_listener(&entry.service, Some(listener)),
+                        None => spawn(&entry.service),
+                    };
+                    match wake_result {
                         Ok(new_pid) => {
                             println!(
-                                "HasardOS init: timer wake restarted {} (pid {})",
+                                "HasardOS init: wake restarted {} (pid {})",
                                 entry.service.name,
                                 new_pid
                             );
                             entry.pid = new_pid;
                             entry.retry_at = None;
-                            let name = entry.service.name.clone();
                             running.insert(new_pid, entry);
                             if let Some(timer) = timer_states.get_mut(&name) {
                                 timer.wake_pending = false;
                             }
+                            if let Some(socket) = socket_states.get_mut(&name) {
+                                socket.wake_pending = false;
+                            }
+                            if let Some(socket) = socket_states.get_mut(&name) {
+                                socket.wake_pending = false;
+                            }
                         }
                         Err(error) => {
                             eprintln!(
-                                "HasardOS init: timer wake could not start {}: {}",
+                                "HasardOS init: wake could not start {}: {}",
                                 entry.service.name,
                                 error
                             );
@@ -423,6 +650,60 @@ fn run_init() -> i32 {
         }
 
         let now = Instant::now();
+        let socket_names = socket_states.keys().cloned().collect::<Vec<_>>();
+        for name in socket_names {
+            let (listener_fd, stream, target_fd) = socket_states
+                .get(&name)
+                .map(|socket| (socket.listener_fd, socket.config.stream, socket.config.fd))
+                .unwrap();
+            if !socket_has_event(listener_fd) {
+                continue;
+            }
+
+            let service_running = running
+                .values()
+                .any(|entry| entry.service.name == name);
+            let service_retrying = retry_queue
+                .iter()
+                .any(|entry| entry.service.name == name);
+
+            if let Some(socket) = socket_states.get_mut(&name) {
+                socket.wake_pending = true;
+            }
+
+            if !service_running && !service_retrying {
+                let service = socket_states[&name].service.clone();
+                match spawn_with_listener(&service, Some((listener_fd, target_fd))) {
+                    Ok(pid) => {
+                        println!(
+                            "HasardOS init: socket wake started {} (pid {})",
+                            service.name,
+                            pid
+                        );
+                        running.insert(
+                            pid,
+                            RunningService {
+                                service,
+                                pid,
+                                restart_count: 0,
+                                retry_at: None,
+                            },
+                        );
+                        if let Some(socket) = socket_states.get_mut(&name) {
+                            socket.wake_pending = false;
+                        }
+                        consume_stream_connection(listener_fd, stream);
+                    }
+                    Err(error) => {
+                        eprintln!("HasardOS init: socket wake could not start {}: {}", name, error);
+                        if let Some(socket) = socket_states.get_mut(&name) {
+                            socket.wake_pending = true;
+                        }
+                    }
+                }
+            }
+        }
+
         let timer_names = timer_states.keys().cloned().collect::<Vec<_>>();
         for name in timer_names {
             let due = timer_states
@@ -491,10 +772,17 @@ fn run_init() -> i32 {
         while i < retry_queue.len() {
             if retry_queue[i].retry_at.is_some_and(|retry_at| now >= retry_at) {
                 let mut entry = retry_queue.remove(i);
-                match spawn(&entry.service) {
+                let name = entry.service.name.clone();
+                let listener = socket_states
+                    .get(&name)
+                    .map(|socket| (socket.listener_fd, socket.config.fd));
+                let restart_result = match listener {
+                    Some(listener) => spawn_with_listener(&entry.service, Some(listener)),
+                    None => spawn(&entry.service),
+                };
+                match restart_result {
                     Ok(pid) => {
                         println!("HasardOS init: restarted {} (pid {})", entry.service.name, pid);
-                        let name = entry.service.name.clone();
                         entry.pid = pid;
                         entry.retry_at = None;
                         running.insert(pid, entry);
@@ -520,6 +808,14 @@ fn run_init() -> i32 {
 
     println!("HasardOS init: shutdown requested");
     term_and_reap(&mut running);
+    for socket in socket_states.values() {
+        unsafe {
+            let _ = close(socket.listener_fd);
+            if let Ok(path) = c_string(&socket.config.path) {
+                let _ = unlink(path.as_ptr());
+            }
+        }
+    }
     retry_queue.clear();
     println!("HasardOS init: shutdown complete");
     0
@@ -640,5 +936,60 @@ interval_ms = 0
         fs::remove_file(path).unwrap();
 
         assert!(error.contains("interval_ms must be greater than zero"));
+    }
+
+    #[test]
+    fn loads_socket_wake_configuration() {
+        let path = Path::new("/tmp/hasardos-socket-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "socket-service"
+command = "/bin/service"
+restart = "never"
+
+[wake.socket]
+path = "/run/hasardos/socket-service.sock"
+type = "stream"
+uid = 0
+gid = 0
+mode = "0660"
+backlog = 16
+fd = 3
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        let socket = service.socket.unwrap();
+        assert_eq!(socket.path, "/run/hasardos/socket-service.sock");
+        assert!(socket.stream);
+        assert_eq!(socket.mode, 0o660);
+        assert_eq!(socket.backlog, 16);
+        assert_eq!(socket.fd, 3);
+    }
+
+    #[test]
+    fn rejects_timer_and_socket_together() {
+        let path = Path::new("/tmp/hasardos-mixed-wake.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "mixed"
+command = "/bin/service"
+
+[wake.timer]
+interval_ms = 100
+
+[wake.socket]
+path = "/run/hasardos/mixed.sock"
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+
+        assert!(error.contains("cannot be combined"));
     }
 }

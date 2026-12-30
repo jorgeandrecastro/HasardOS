@@ -19,6 +19,7 @@ cp "$ROOT_DIR/target/$TARGET/release/init" "$INITRAMFS/init"
 chmod 0755 "$INITRAMFS/init"
 
 mkdir -p "$INITRAMFS/bin" "$INITRAMFS/etc/hasardos/services"
+mkdir -p "$INITRAMFS/run/hasardos"
 rm -f "$INITRAMFS/etc/hasardos/services/"*.toml
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
 chmod 0755 "$INITRAMFS/bin/service-test"
@@ -93,6 +94,33 @@ cat > "$INITRAMFS/etc/hasardos/services/escalate-test.toml" <<'EOF'
 name = "escalate-test"
 command = "/bin/service-test"
 args = ["--ignore-term"]
+restart = "never"
+backoff_ms = 100
+EOF
+;;
+socket)
+cat > "$INITRAMFS/etc/hasardos/services/socket-test.toml" <<'EOF'
+[service]
+name = "socket-test"
+command = "/bin/service-test"
+args = ["--socket-wake"]
+restart = "never"
+backoff_ms = 100
+
+[wake.socket]
+path = "/run/hasardos/socket-test.sock"
+type = "stream"
+uid = 0
+gid = 0
+mode = "0660"
+backlog = 16
+fd = 3
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/socket-client.toml" <<'EOF'
+[service]
+name = "socket-client"
+command = "/bin/service-test"
+args = ["--connect-socket", "/run/hasardos/socket-test.sock"]
 restart = "never"
 backoff_ms = 100
 EOF

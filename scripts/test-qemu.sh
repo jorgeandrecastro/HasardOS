@@ -82,3 +82,10 @@ grep -Fq "child pid" "$ROOT_DIR/build/qemu-escalate.log"
 grep -Fq "process group" "$ROOT_DIR/build/qemu-escalate.log"
 grep -Fq "after SIGKILL" "$ROOT_DIR/build/qemu-escalate.log"
 printf 'PASS escalation: service and child share a process group and receive SIGKILL after grace\n'
+
+status=0
+run_scenario socket 8
+grep -Fq "connected to socket /run/hasardos/socket-test.sock" "$ROOT_DIR/build/qemu-socket.log"
+grep -Fq "socket wake started socket-test" "$ROOT_DIR/build/qemu-socket.log"
+grep -Fq "socket listener inherited at fd 3" "$ROOT_DIR/build/qemu-socket.log"
+printf 'PASS socket: listener wakes one stopped service and is inherited at fd 3\n'

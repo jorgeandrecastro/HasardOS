@@ -1,5 +1,6 @@
 use std::thread;
 use std::time::Duration;
+use std::os::unix::net::UnixStream;
 
 extern "C" {
     fn fork() -> i32;
@@ -109,6 +110,27 @@ fn main() {
                 getpid(),
                 getpgrp()
             );
+        }
+
+        if args.iter().any(|arg| arg == "--socket-wake") {
+            println!("HasardOS service-test: socket listener inherited at fd 3");
+            loop {
+                thread::sleep(Duration::from_secs(3600));
+            }
+        }
+
+        if let Some(position) = args.iter().position(|arg| arg == "--connect-socket") {
+            if let Some(path) = args.get(position + 1) {
+                thread::sleep(Duration::from_millis(100));
+                match UnixStream::connect(path) {
+                    Ok(stream) => {
+                        println!("HasardOS service-test: connected to socket {}", path);
+                        drop(stream);
+                    }
+                    Err(error) => eprintln!("HasardOS service-test: socket connect failed: {}", error),
+                }
+            }
+            return;
         }
         loop {
             thread::sleep(Duration::from_secs(3600));
