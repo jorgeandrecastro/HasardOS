@@ -62,7 +62,9 @@ make ARCH="$ARCH" defconfig
     --enable CFS_BANDWIDTH \
     --enable MEMCG \
     --enable IRQ_FORCED_THREADING \
+    --enable EXPERT \
     --enable PREEMPT_RT \
+    --disable PREEMPT_NONE \
     --disable PREEMPT_VOLUNTARY \
     --disable PREEMPT_DYNAMIC \
     --disable MODULES
