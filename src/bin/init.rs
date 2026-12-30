@@ -6,6 +6,8 @@ mod process;
 mod socket;
 #[path = "init/supervisor.rs"]
 mod supervisor;
+#[path = "init/cgroup.rs"]
+mod cgroup;
 
 #[cfg(test)]
 fn init_message() -> &'static str {
@@ -188,5 +190,67 @@ path = "/run/hasardos/mixed.sock"
         fs::remove_file(path).unwrap();
 
         assert!(error.contains("cannot be combined"));
+    }
+
+    #[test]
+    fn loads_cgroup_limits() {
+        let path = Path::new("/tmp/hasardos-cgroup-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "limited"
+command = "/bin/service"
+
+[limits]
+memory_mb = 32
+pids = 8
+cpu_quota_us = 25000
+cpu_period_us = 100000
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        let limits = service.limits.unwrap();
+        assert_eq!(limits.memory_mb, Some(32));
+        assert_eq!(limits.pids, Some(8));
+        assert_eq!(limits.cpu_quota_us, Some(25000));
+        assert_eq!(limits.cpu_period_us, Some(100000));
+    }
+
+    #[test]
+    fn rejects_zero_and_excessive_cgroup_limits() {
+        let path = Path::new("/tmp/hasardos-invalid-cgroup.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "invalid"
+command = "/bin/service"
+
+[limits]
+pids = 0
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+        assert!(error.contains("pids must be greater than zero"));
+
+        fs::write(
+            path,
+            r#"[service]
+name = "invalid"
+command = "/bin/service"
+
+[limits]
+cpu_quota_us = 200000
+cpu_period_us = 100000
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+        assert!(error.contains("cannot exceed cpu_period_us"));
     }
 }

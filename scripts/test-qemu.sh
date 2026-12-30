@@ -89,3 +89,11 @@ grep -Fq "connected to socket /run/hasardos/socket-test.sock" "$ROOT_DIR/build/q
 grep -Fq "socket wake started socket-test" "$ROOT_DIR/build/qemu-socket.log"
 grep -Fq "socket listener inherited at fd 3" "$ROOT_DIR/build/qemu-socket.log"
 printf 'PASS socket: listener wakes one stopped service and is inherited at fd 3\n'
+
+status=0
+run_scenario cgroup 12
+grep -Fq "cgroup=0::/hasardos/cgroup-test" "$ROOT_DIR/build/qemu-cgroup.log"
+grep -Fq "memory.max=33554432" "$ROOT_DIR/build/qemu-cgroup.log"
+grep -Fq "pids.max=8" "$ROOT_DIR/build/qemu-cgroup.log"
+grep -Fq "cpu.max=25000 100000" "$ROOT_DIR/build/qemu-cgroup.log"
+printf 'PASS cgroups: service is isolated with memory, pids and CPU limits\n'

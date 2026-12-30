@@ -6,6 +6,9 @@ use super::process::{
 use super::socket::{
     close_socket, consume_stream_connection, create_socket, socket_has_event,
 };
+use super::cgroup::{
+    create_cgroup, mount_cgroup2, place_in_cgroup, remove_cgroup,
+};
 use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::thread;
@@ -33,9 +36,18 @@ fn service_retrying(retry_queue: &[RunningService], name: &str) -> bool {
     retry_queue.iter().any(|entry| entry.service.name == name)
 }
 
+fn place_started_service(service: &Service, pid: i32) -> Result<(), String> {
+    let path = create_cgroup(service)?;
+    place_in_cgroup(&path, pid)
+}
+
 pub fn run_init() -> i32 {
     println!("HasardOS init: PID 1 started");
     install_shutdown_handlers();
+    if let Err(error) = mount_cgroup2() {
+        eprintln!("HasardOS init: cannot initialize cgroup v2: {error}");
+        return 1;
+    }
 
     let services = match super::config::load_services(std::path::Path::new(
         "/etc/hasardos/services",
@@ -94,6 +106,13 @@ pub fn run_init() -> i32 {
         match spawn(&service) {
             Ok(pid) => {
                 println!("HasardOS init: started {} (pid {})", service.name, pid);
+                if let Err(error) = place_started_service(&service, pid) {
+                    eprintln!(
+                        "HasardOS init: cannot apply cgroup limits for {}: {}",
+                        service.name,
+                        error
+                    );
+                }
                 running.insert(
                     pid,
                     RunningService {
@@ -111,6 +130,7 @@ pub fn run_init() -> i32 {
     while !SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
         while let Some((pid, status)) = wait_one() {
             if let Some(mut entry) = running.remove(&pid) {
+                remove_cgroup(&entry.service);
                 println!(
                     "HasardOS init: {} (pid {}) exited with status {}",
                     entry.service.name,
@@ -177,6 +197,9 @@ pub fn run_init() -> i32 {
                 let service = sockets[&name].service.clone();
                 match spawn_with_listener(&service, Some((listener, target_fd))) {
                     Ok(pid) => {
+                        if let Err(error) = place_started_service(&service, pid) {
+                            eprintln!("HasardOS init: cannot apply cgroup limits for {}: {}", service.name, error);
+                        }
                         println!(
                             "HasardOS init: socket wake started {} (pid {})",
                             service.name,
@@ -232,6 +255,9 @@ pub fn run_init() -> i32 {
                 let service = timers[&name].service.clone();
                 match spawn(&service) {
                     Ok(pid) => {
+                        if let Err(error) = place_started_service(&service, pid) {
+                            eprintln!("HasardOS init: cannot apply cgroup limits for {}: {}", service.name, error);
+                        }
                         println!(
                             "HasardOS init: timer wake started {} (pid {})",
                             service.name,
@@ -283,6 +309,13 @@ pub fn run_init() -> i32 {
                 };
                 match result {
                     Ok(pid) => {
+                        if let Err(error) = place_started_service(&entry.service, pid) {
+                            eprintln!(
+                                "HasardOS init: cannot apply cgroup limits for {}: {}",
+                                entry.service.name,
+                                error
+                            );
+                        }
                         println!("HasardOS init: restarted {} (pid {})", name, pid);
                         entry.pid = pid;
                         entry.retry_at = None;
@@ -316,6 +349,12 @@ pub fn run_init() -> i32 {
 
     println!("HasardOS init: shutdown requested");
     term_and_reap(&mut running);
+    for socket in &sockets {
+        remove_cgroup(&socket.1.service);
+    }
+    for timer in &timers {
+        remove_cgroup(&timer.1.service);
+    }
     for socket in sockets.values() {
         close_socket(socket.listener_fd, &socket.config.path);
     }

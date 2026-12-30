@@ -125,6 +125,22 @@ restart = "never"
 backoff_ms = 100
 EOF
 ;;
+cgroup)
+cat > "$INITRAMFS/etc/hasardos/services/cgroup-test.toml" <<'EOF'
+[service]
+name = "cgroup-test"
+command = "/bin/service-test"
+args = ["--show-cgroup"]
+restart = "never"
+backoff_ms = 100
+
+[limits]
+memory_mb = 32
+pids = 8
+cpu_quota_us = 25000
+cpu_period_us = 100000
+EOF
+;;
 invalid)
 cat > "$INITRAMFS/etc/hasardos/services/invalid.toml" <<'EOF'
 [service

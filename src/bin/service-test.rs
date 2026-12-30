@@ -138,6 +138,21 @@ fn main() {
         return;
     }
 
+    if args.iter().any(|arg| arg == "--show-cgroup") {
+        if let Ok(cgroup) = std::fs::read_to_string("/proc/self/cgroup") {
+            println!("HasardOS service-test: cgroup={}", cgroup.trim());
+        }
+        for (name, path) in [
+            ("memory.max", "/sys/fs/cgroup/hasardos/cgroup-test/memory.max"),
+            ("pids.max", "/sys/fs/cgroup/hasardos/cgroup-test/pids.max"),
+            ("cpu.max", "/sys/fs/cgroup/hasardos/cgroup-test/cpu.max"),
+        ] {
+            if let Ok(value) = std::fs::read_to_string(path) {
+                println!("HasardOS service-test: {}={}", name, value.trim());
+            }
+        }
+    }
+
     if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms") {
         if let Some(duration) = args.get(position + 1).and_then(|value| value.parse::<u64>().ok()) {
             thread::sleep(Duration::from_millis(duration));

@@ -21,6 +21,8 @@ struct ServiceFile {
     service: ServiceDefinition,
     #[serde(default)]
     wake: Option<WakeConfig>,
+    #[serde(default)]
+    limits: Option<LimitsDefinition>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -33,6 +35,18 @@ struct ServiceDefinition {
     restart: String,
     #[serde(default = "default_backoff_ms")]
     backoff_ms: u64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct LimitsDefinition {
+    #[serde(default)]
+    memory_mb: Option<u64>,
+    #[serde(default)]
+    pids: Option<u32>,
+    #[serde(default)]
+    cpu_quota_us: Option<u64>,
+    #[serde(default)]
+    cpu_period_us: Option<u64>,
 }
 
 fn default_restart() -> String {
@@ -112,6 +126,14 @@ pub struct SocketConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct LimitsConfig {
+    pub memory_mb: Option<u64>,
+    pub pids: Option<u32>,
+    pub cpu_quota_us: Option<u64>,
+    pub cpu_period_us: Option<u64>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Service {
     pub name: String,
     pub command: String,
@@ -120,6 +142,7 @@ pub struct Service {
     pub backoff_ms: u64,
     pub timer: Option<TimerConfig>,
     pub socket: Option<SocketConfig>,
+    pub limits: Option<LimitsConfig>,
 }
 
 pub fn parse_restart(value: &str) -> Result<RestartPolicy, String> {
@@ -192,6 +215,36 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         None => None,
     };
 
+    let limits = match file.limits.as_ref() {
+        Some(limits) => {
+            if limits.memory_mb == Some(0) {
+                return Err(format!("{}: limits.memory_mb must be greater than zero", path.display()));
+            }
+            if limits.pids == Some(0) {
+                return Err(format!("{}: limits.pids must be greater than zero", path.display()));
+            }
+            if limits.cpu_quota_us == Some(0) {
+                return Err(format!("{}: limits.cpu_quota_us must be greater than zero", path.display()));
+            }
+            let period = limits.cpu_period_us.unwrap_or(100_000);
+            if !(1_000..=1_000_000).contains(&period) {
+                return Err(format!("{}: limits.cpu_period_us must be between 1000 and 1000000", path.display()));
+            }
+            if let Some(quota) = limits.cpu_quota_us {
+                if quota > period {
+                    return Err(format!("{}: limits.cpu_quota_us cannot exceed cpu_period_us", path.display()));
+                }
+            }
+            Some(LimitsConfig {
+                memory_mb: limits.memory_mb,
+                pids: limits.pids,
+                cpu_quota_us: limits.cpu_quota_us,
+                cpu_period_us: limits.cpu_period_us,
+            })
+        }
+        None => None,
+    };
+
     Ok(Service {
         name: file.service.name,
         command: file.service.command,
@@ -201,6 +254,7 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         backoff_ms: file.service.backoff_ms,
         timer,
         socket,
+        limits,
     })
 }
 
