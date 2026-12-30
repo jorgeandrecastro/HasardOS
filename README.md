@@ -36,6 +36,16 @@ Or copy a kernel to `kernel/bzImage` and run:
 ./scripts/run-qemu.sh
 ```
 
+To build and pin the Linux kernel:
+
+```sh
+./scripts/build-kernel.sh
+./scripts/run-qemu.sh
+```
+
+The kernel script uses Linux 6.12.117, verifies its official archive checksum,
+and writes `kernel/bzImage`.
+
 Stop QEMU with `Ctrl+A`, then `X`.
 
 ## Test

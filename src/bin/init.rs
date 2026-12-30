@@ -273,7 +273,7 @@ fn install_shutdown_handlers() {
 fn term_and_reap(running: &mut BTreeMap<i32, RunningService>) {
     for pid in running.keys() {
         unsafe {
-            let _ = kill(*pid, SIGTERM);
+            let _ = kill(-*pid, SIGTERM);
         }
     }
 
@@ -289,7 +289,7 @@ fn term_and_reap(running: &mut BTreeMap<i32, RunningService>) {
 
     for pid in running.keys() {
         unsafe {
-            let _ = kill(*pid, 9);
+            let _ = kill(-*pid, 9);
         }
     }
     let kill_deadline = Instant::now() + Duration::from_secs(2);

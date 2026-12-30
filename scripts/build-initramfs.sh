@@ -87,6 +87,16 @@ interval_ms = 300
 one_shot = false
 EOF
 ;;
+escalate)
+cat > "$INITRAMFS/etc/hasardos/services/escalate-test.toml" <<'EOF'
+[service]
+name = "escalate-test"
+command = "/bin/service-test"
+args = ["--ignore-term"]
+restart = "never"
+backoff_ms = 100
+EOF
+;;
 invalid)
 cat > "$INITRAMFS/etc/hasardos/services/invalid.toml" <<'EOF'
 [service

@@ -2,3 +2,4 @@
 /target/
 /kernel/bzImage
 /STATE.md
+/build/kernel/

@@ -74,3 +74,11 @@ run_scenario timer 8
 grep -Fq "timer wake started timer-test" "$ROOT_DIR/build/qemu-timer.log"
 grep -Fq "timer wake restarted timer-test" "$ROOT_DIR/build/qemu-timer.log"
 printf 'PASS timer: one instance is coalesced and restarted once after a pending wake\n'
+
+status=0
+run_scenario escalate 8
+grep -Fq "service pid" "$ROOT_DIR/build/qemu-escalate.log"
+grep -Fq "child pid" "$ROOT_DIR/build/qemu-escalate.log"
+grep -Fq "process group" "$ROOT_DIR/build/qemu-escalate.log"
+grep -Fq "after SIGKILL" "$ROOT_DIR/build/qemu-escalate.log"
+printf 'PASS escalation: service and child share a process group and receive SIGKILL after grace\n'
