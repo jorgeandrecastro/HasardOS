@@ -155,5 +155,19 @@ PID 1 mounts cgroup2, creates `/hasardos/<service>`, applies the declared
 values and moves the service PID into that group. Memory, process count and
 CPU quota are fail-closed: zero values and quota above the period are rejected.
 
+## Seccomp
+
+Seccomp is opt-in and deny-default:
+
+```toml
+[security]
+seccomp = true
+allow = ["getgroups"]
+```
+
+PID 1 installs an architecture-checked BPF filter before `execve`. A syscall
+not in the mandatory startup base or `allow` list kills the service. Seccomp is
+disabled when `[security]` is absent or `seccomp = false`.
+
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.

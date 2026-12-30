@@ -176,22 +176,6 @@ fn main() {
                     println!("HasardOS service-test: {}", line);
                 }
             }
-
-            if args.iter().any(|arg| arg == "--seccomp-ok") {
-                println!("HasardOS service-test: seccomp allowed service running");
-                loop {
-                    thread::sleep(Duration::from_secs(3600));
-                }
-            }
-
-            if args.iter().any(|arg| arg == "--seccomp-denial") {
-                println!("HasardOS service-test: seccomp denial call starting");
-                unsafe {
-                    let _ = getgroups(0, std::ptr::null_mut());
-                }
-                println!("HasardOS service-test: seccomp denial unexpectedly returned");
-                return;
-            }
         }
         for (name, path) in [
             ("pid", "/proc/thread-self/ns/pid"),
@@ -208,9 +192,26 @@ fn main() {
                 );
             }
         }
+
         loop {
             thread::sleep(Duration::from_secs(3600));
         }
+    }
+
+    if args.iter().any(|arg| arg == "--seccomp-ok") {
+        println!("HasardOS service-test: seccomp allowed service running");
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
+
+    if args.iter().any(|arg| arg == "--seccomp-denial") {
+        println!("HasardOS service-test: seccomp denial call starting");
+        unsafe {
+            let _ = getgroups(0, std::ptr::null_mut());
+        }
+        println!("HasardOS service-test: seccomp denial unexpectedly returned");
+        return;
     }
 
     if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms") {
