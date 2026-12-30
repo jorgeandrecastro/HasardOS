@@ -1,17 +1,18 @@
 use std::thread;
 use std::time::Duration;
 use std::os::unix::net::UnixStream;
+use std::ffi::c_char;
 
 unsafe extern "C" {
     fn fork() -> i32;
-    fn execve(path: *const i8, argv: *const *const i8, envp: *const *const i8) -> i32;
+    fn execve(path: *const c_char, argv: *const *const c_char, envp: *const *const c_char) -> i32;
     fn getppid() -> i32;
     fn getpid() -> i32;
     fn getpgrp() -> i32;
     fn kill(pid: i32, signal: i32) -> i32;
     fn signal(signum: i32, handler: usize) -> usize;
     fn _exit(status: i32) -> !;
-    fn gethostname(name: *mut i8, length: usize) -> i32;
+    fn gethostname(name: *mut c_char, length: usize) -> i32;
     fn getgroups(size: i32, list: *mut u32) -> i32;
 }
 
@@ -27,8 +28,8 @@ fn main() {
 
     if args.iter().any(|arg| arg == "--spawn-orphan") {
         let child_argv = [
-            b"/bin/service-test\0".as_ptr().cast::<i8>(),
-            b"--orphan-child\0".as_ptr().cast::<i8>(),
+            b"/bin/service-test\0".as_ptr().cast::<c_char>(),
+            b"--orphan-child\0".as_ptr().cast::<c_char>(),
             std::ptr::null(),
         ];
         // SAFETY: fork is called before any Rust child state is needed. The
@@ -37,7 +38,7 @@ fn main() {
         if pid == 0 {
             unsafe {
                 let _ = execve(
-                    b"/bin/service-test\0".as_ptr().cast::<i8>(),
+                    b"/bin/service-test\0".as_ptr().cast::<c_char>(),
                     child_argv.as_ptr(),
                     [std::ptr::null()].as_ptr(),
                 );
@@ -70,8 +71,8 @@ fn main() {
             let _ = signal(15, 1);
         }
         let child_argv = [
-            b"/bin/service-test\0".as_ptr().cast::<i8>(),
-            b"--group-child\0".as_ptr().cast::<i8>(),
+            b"/bin/service-test\0".as_ptr().cast::<c_char>(),
+            b"--group-child\0".as_ptr().cast::<c_char>(),
             std::ptr::null(),
         ];
         // SAFETY: fork and execve are only used after PID 1 has already
@@ -80,7 +81,7 @@ fn main() {
         if pid == 0 {
             unsafe {
                 let _ = execve(
-                    b"/bin/service-test\0".as_ptr().cast::<i8>(),
+                    b"/bin/service-test\0".as_ptr().cast::<c_char>(),
                     child_argv.as_ptr(),
                     [std::ptr::null()].as_ptr(),
                 );
@@ -158,7 +159,7 @@ fn main() {
 
     if args.iter().any(|arg| arg == "--show-isolation") {
         thread::sleep(Duration::from_millis(100));
-        let mut hostname = [0_i8; 65];
+        let mut hostname = [0 as c_char; 65];
         // SAFETY: hostname points to writable 65-byte storage.
         let hostname_result = unsafe { gethostname(hostname.as_mut_ptr(), hostname.len()) };
         if hostname_result == 0 {

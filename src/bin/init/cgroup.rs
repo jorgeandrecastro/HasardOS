@@ -1,14 +1,15 @@
 use super::config::{LimitsConfig, Service};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::ffi::c_char;
 
 unsafe extern "C" {
     fn mount(
-        source: *const i8,
-        target: *const i8,
-        filesystem: *const i8,
+        source: *const c_char,
+        target: *const c_char,
+        filesystem: *const c_char,
         flags: u64,
-        data: *const i8,
+        data: *const c_char,
     ) -> i32;
 }
 
@@ -45,9 +46,9 @@ pub fn mount_cgroup2() -> Result<(), String> {
     // SAFETY: procfs is mounted for PID 1 and remains valid for /proc/self/cgroup.
     let proc_mounted = unsafe {
         mount(
-            b"proc\0".as_ptr().cast::<i8>(),
-            b"/proc\0".as_ptr().cast::<i8>(),
-            b"proc\0".as_ptr().cast::<i8>(),
+            b"proc\0".as_ptr().cast::<c_char>(),
+            b"/proc\0".as_ptr().cast::<c_char>(),
+            b"proc\0".as_ptr().cast::<c_char>(),
             MS_NOSUID | MS_NODEV | MS_NOEXEC,
             std::ptr::null(),
         )
@@ -62,9 +63,9 @@ pub fn mount_cgroup2() -> Result<(), String> {
     // SAFETY: all pointers remain valid C strings for the mount syscall.
     let mounted = unsafe {
         mount(
-            b"cgroup\0".as_ptr().cast::<i8>(),
-            b"/sys/fs/cgroup\0".as_ptr().cast::<i8>(),
-            b"cgroup2\0".as_ptr().cast::<i8>(),
+            b"cgroup\0".as_ptr().cast::<c_char>(),
+            b"/sys/fs/cgroup\0".as_ptr().cast::<c_char>(),
+            b"cgroup2\0".as_ptr().cast::<c_char>(),
             MS_NOSUID | MS_NODEV | MS_NOEXEC,
             std::ptr::null(),
         )

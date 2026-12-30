@@ -1,5 +1,6 @@
 use super::config::SocketConfig;
 use super::process::c_string;
+use std::ffi::c_char;
 
 unsafe extern "C" {
     fn socket(domain: i32, kind: i32, protocol: i32) -> i32;
@@ -7,16 +8,16 @@ unsafe extern "C" {
     fn listen(fd: i32, backlog: i32) -> i32;
     fn accept(fd: i32, address: *mut SockAddrUn, length: *mut u32) -> i32;
     fn close(fd: i32) -> i32;
-    fn chown(path: *const i8, uid: u32, gid: u32) -> i32;
-    fn chmod(path: *const i8, mode: u32) -> i32;
+    fn chown(path: *const c_char, uid: u32, gid: u32) -> i32;
+    fn chmod(path: *const c_char, mode: u32) -> i32;
     fn poll(fds: *mut PollFd, count: u64, timeout: i32) -> i32;
-    fn unlink(path: *const i8) -> i32;
+    fn unlink(path: *const c_char) -> i32;
 }
 
 #[repr(C)]
 struct SockAddrUn {
     family: u16,
-    path: [i8; 108],
+    path: [c_char; 108],
 }
 
 #[repr(C)]
@@ -40,7 +41,7 @@ pub fn create_socket(config: &SocketConfig) -> Result<i32, String> {
         path: [0; 108],
     };
     for (index, byte) in path_bytes.iter().enumerate() {
-        address.path[index] = *byte as i8;
+        address.path[index] = *byte as c_char;
     }
 
     let path = c_string(&config.path)?;

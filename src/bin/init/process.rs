@@ -1,6 +1,6 @@
 use super::config::{RestartPolicy, Service};
 use std::collections::BTreeMap;
-use std::ffi::CString;
+use std::ffi::{c_char, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,7 +13,7 @@ pub static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "C" {
     fn fork() -> i32;
-    fn execve(path: *const i8, argv: *const *const i8, envp: *const *const i8) -> i32;
+    fn execve(path: *const c_char, argv: *const *const c_char, envp: *const *const c_char) -> i32;
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     fn kill(pid: i32, signal: i32) -> i32;
     fn setpgid(pid: i32, pgid: i32) -> i32;
@@ -21,13 +21,13 @@ unsafe extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn dup2(oldfd: i32, newfd: i32) -> i32;
     fn unshare(flags: i64) -> i32;
-    fn sethostname(name: *const i8, length: usize) -> i32;
+    fn sethostname(name: *const c_char, length: usize) -> i32;
     fn mount(
-        source: *const i8,
-        target: *const i8,
-        filesystem: *const i8,
+        source: *const c_char,
+        target: *const c_char,
+        filesystem: *const c_char,
         flags: u64,
-        data: *const i8,
+        data: *const c_char,
     ) -> i32;
     fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
 }
@@ -342,9 +342,9 @@ fn apply_isolation(service: &Service) -> Result<(), String> {
         // SAFETY: procfs mount operands are valid C strings.
         let mounted = unsafe {
             mount(
-                b"proc\0".as_ptr().cast::<i8>(),
-                b"/proc\0".as_ptr().cast::<i8>(),
-                b"proc\0".as_ptr().cast::<i8>(),
+                b"proc\0".as_ptr().cast::<c_char>(),
+                b"/proc\0".as_ptr().cast::<c_char>(),
+                b"proc\0".as_ptr().cast::<c_char>(),
                 MS_NOSUID | MS_NODEV | MS_NOEXEC,
                 std::ptr::null(),
             )
