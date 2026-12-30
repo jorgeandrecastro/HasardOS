@@ -15,7 +15,7 @@ fi
 qemu-system-aarch64 \
     -machine virt \
     -cpu cortex-a57 \
-    -m 128M \
+    -m 256M \
     -nographic \
     -no-reboot \
     -kernel "$KERNEL" \

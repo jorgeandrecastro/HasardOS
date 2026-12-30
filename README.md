@@ -183,5 +183,17 @@ The RT script uses Linux 6.12.117 plus `patch-6.12.117-rt23.patch` and writes
 under QEMU and reports average and maximum scheduling overshoot. This is a
 process-scheduling comparison, not a hardware interrupt-latency measurement.
 
+## ARM64
+
+Cross-build and boot Linux 6.12.117 ARM64 with:
+
+```sh
+./scripts/build-kernel-arm64.sh
+./scripts/test-arm64.sh
+```
+
+`test-arm64.sh` cross-builds static musl AArch64 binaries, packages an initramfs,
+and boots `qemu-system-aarch64 -machine virt` with 256 MiB of RAM.
+
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.
