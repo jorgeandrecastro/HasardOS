@@ -214,6 +214,42 @@ fn main() {
         return;
     }
 
+    if let Some(position) = args.iter().position(|arg| arg == "--latency") {
+        let count = args
+            .get(position + 1)
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(1000);
+        let period_ms = args
+            .get(position + 2)
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(1);
+        let start = std::time::Instant::now();
+        let period = Duration::from_millis(period_ms);
+        let mut max_us = 0_u128;
+        let mut total_us = 0_u128;
+        for index in 0..count {
+            let target = start + period.saturating_mul(index as u32);
+            loop {
+                let now = std::time::Instant::now();
+                if now >= target {
+                    break;
+                }
+                thread::sleep(target.duration_since(now));
+            }
+            let late = std::time::Instant::now().saturating_duration_since(target).as_micros();
+            max_us = max_us.max(late);
+            total_us += late;
+        }
+        println!(
+            "HasardOS service-test: latency count={} period_ms={} avg_us={} max_us={}",
+            count,
+            period_ms,
+            total_us / count as u128,
+            max_us
+        );
+        return;
+    }
+
     if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms") {
         if let Some(duration) = args.get(position + 1).and_then(|value| value.parse::<u64>().ok()) {
             thread::sleep(Duration::from_millis(duration));

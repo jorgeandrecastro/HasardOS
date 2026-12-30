@@ -185,6 +185,16 @@ seccomp = true
 allow = []
 EOF
 ;;
+rtlatency)
+cat > "$INITRAMFS/etc/hasardos/services/rtlatency.toml" <<'EOF'
+[service]
+name = "rtlatency"
+command = "/bin/service-test"
+args = ["--latency", "1000", "1"]
+restart = "never"
+backoff_ms = 100
+EOF
+;;
 invalid)
 cat > "$INITRAMFS/etc/hasardos/services/invalid.toml" <<'EOF'
 [service

@@ -116,3 +116,8 @@ grep -Fq "seccomp allowed service running" "$ROOT_DIR/build/qemu-seccomp.log"
 grep -Fq "seccomp denial call starting" "$ROOT_DIR/build/qemu-seccomp.log"
 grep -Fq "seccomp-denied" "$ROOT_DIR/build/qemu-seccomp.log"
 printf 'PASS seccomp: allowed service runs and denied syscall kills the service\n'
+
+status=0
+run_scenario rtlatency 12
+grep -E "latency count=1000 period_ms=1 avg_us=[0-9]+ max_us=[0-9]+" "$ROOT_DIR/build/qemu-rtlatency.log"
+printf 'PASS latency: service scheduling overshoot measurement completed\n'

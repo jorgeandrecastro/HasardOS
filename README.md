@@ -169,5 +169,19 @@ PID 1 installs an architecture-checked BPF filter before `execve`. A syscall
 not in the mandatory startup base or `allow` list kills the service. Seccomp is
 disabled when `[security]` is absent or `seccomp = false`.
 
+## PREEMPT_RT
+
+The RT variant is built separately:
+
+```sh
+./scripts/build-kernel-rt.sh
+./scripts/test-latency.sh
+```
+
+The RT script uses Linux 6.12.117 plus `patch-6.12.117-rt23.patch` and writes
+`kernel/bzImage-rt`. `test-latency.sh` measures 1000 user-space 1 ms sleeps
+under QEMU and reports average and maximum scheduling overshoot. This is a
+process-scheduling comparison, not a hardware interrupt-latency measurement.
+
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.
