@@ -53,6 +53,12 @@ make ARCH="$ARCH" defconfig
     --enable ACPI \
     --enable VIRTIO_PCI \
     --enable VIRTIO_BLK \
+    --enable CGROUPS \
+    --enable CGROUP_PIDS \
+    --enable CGROUP_SCHED \
+    --enable FAIR_GROUP_SCHED \
+    --enable CFS_BANDWIDTH \
+    --enable MEMCG \
     --disable MODULES
 make ARCH="$ARCH" olddefconfig
 make ARCH="$ARCH" -j"$(nproc)" bzImage

@@ -39,6 +39,25 @@ pub fn mount_cgroup2() -> Result<(), String> {
         .map_err(|error| format!("cannot create {}: {error}", CGROUP_ROOT))?;
     fs::create_dir_all(HASARDOS_ROOT)
         .map_err(|error| format!("cannot create {}: {error}", HASARDOS_ROOT))?;
+    fs::create_dir_all("/proc")
+        .map_err(|error| format!("cannot create /proc: {error}"))?;
+
+    // SAFETY: procfs is mounted for PID 1 and remains valid for /proc/self/cgroup.
+    let proc_mounted = unsafe {
+        mount(
+            b"proc\0".as_ptr().cast::<i8>(),
+            b"/proc\0".as_ptr().cast::<i8>(),
+            b"proc\0".as_ptr().cast::<i8>(),
+            MS_NOSUID | MS_NODEV | MS_NOEXEC,
+            std::ptr::null(),
+        )
+    };
+    if proc_mounted < 0 {
+        let errno = std::io::Error::last_os_error();
+        if errno.raw_os_error() != Some(17) {
+            return Err(format!("cannot mount procfs: {errno}"));
+        }
+    }
 
     // SAFETY: all pointers remain valid C strings for the mount syscall.
     let mounted = unsafe {
@@ -59,7 +78,7 @@ pub fn mount_cgroup2() -> Result<(), String> {
     fs::create_dir_all(HASARDOS_ROOT)
         .map_err(|error| format!("cannot create {}: {error}", HASARDOS_ROOT))?;
 
-    let controllers = fs::read_to_string(format!("{HASARDOS_ROOT}/cgroup.controllers"))
+    let controllers = fs::read_to_string(format!("{CGROUP_ROOT}/cgroup.controllers"))
         .unwrap_or_default();
     let mut controllers = controllers
         .split_whitespace()
@@ -68,11 +87,11 @@ pub fn mount_cgroup2() -> Result<(), String> {
     controllers.sort();
     controllers.dedup();
     if !controllers.is_empty() {
-        fs::write(
-            format!("{CGROUP_ROOT}/cgroup.subtree_control"),
-            format!("+{}\n", controllers.join(" +")),
-        )
-        .map_err(|error| format!("cannot enable cgroup controllers: {error}"))?;
+        let control = format!("+{}\n", controllers.join(" +"));
+        fs::write(format!("{CGROUP_ROOT}/cgroup.subtree_control"), &control)
+            .map_err(|error| format!("cannot enable root cgroup controllers: {error}"))?;
+        fs::write(format!("{HASARDOS_ROOT}/cgroup.subtree_control"), &control)
+            .map_err(|error| format!("cannot enable HasardOS cgroup controllers: {error}"))?;
     }
     Ok(())
 }
