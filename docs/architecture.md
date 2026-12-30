@@ -13,6 +13,8 @@ The 0.1 stage is intentionally narrow:
 6. PID 1 reaps children with `waitpid(..., WNOHANG)`.
 7. PID 1 applies the restart policy and increasing backoff.
 8. PID 1 handles SIGINT/SIGTERM by stopping all children and reaping them.
+9. PID 1 maintains optional timers independently for each timed service.
+10. Timer expiry starts a stopped service or records one pending wake.
 
 The init binary is statically linked with musl and has no external Rust
 dependencies. It contains no unsafe blocks at this stage.

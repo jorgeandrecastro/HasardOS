@@ -72,6 +72,21 @@ restart = "on-failure"
 backoff_ms = 200
 EOF
 ;;
+timer)
+cat > "$INITRAMFS/etc/hasardos/services/timer-test.toml" <<'EOF'
+[service]
+name = "timer-test"
+command = "/bin/service-test"
+args = ["--exit-after-ms", "800"]
+restart = "never"
+backoff_ms = 100
+
+[wake.timer]
+initial_ms = 100
+interval_ms = 300
+one_shot = false
+EOF
+;;
 invalid)
 cat > "$INITRAMFS/etc/hasardos/services/invalid.toml" <<'EOF'
 [service

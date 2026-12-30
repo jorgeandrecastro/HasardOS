@@ -68,3 +68,9 @@ grep -Fq "scheduling delay-test restart in 200 ms" "$ROOT_DIR/build/qemu-delay.l
 grep -Fq "scheduling delay-test restart in 400 ms" "$ROOT_DIR/build/qemu-delay.log"
 grep -Fq "restarted delay-test" "$ROOT_DIR/build/qemu-delay.log"
 printf 'PASS restart delay: 200 ms base backoff increases to 400 ms\n'
+
+status=0
+run_scenario timer 8
+grep -Fq "timer wake started timer-test" "$ROOT_DIR/build/qemu-timer.log"
+grep -Fq "timer wake restarted timer-test" "$ROOT_DIR/build/qemu-timer.log"
+printf 'PASS timer: one instance is coalesced and restarted once after a pending wake\n'

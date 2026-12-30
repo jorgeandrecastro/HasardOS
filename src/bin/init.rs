@@ -40,6 +40,8 @@ impl Default for RestartPolicy {
 #[derive(Debug, Deserialize)]
 struct ServiceFile {
     service: ServiceDefinition,
+    #[serde(default)]
+    wake: Option<WakeConfig>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -69,6 +71,7 @@ struct Service {
     args: Vec<String>,
     restart: RestartPolicy,
     backoff_ms: u64,
+    timer: Option<TimerConfig>,
 }
 
 #[derive(Debug)]
@@ -77,6 +80,35 @@ struct RunningService {
     pid: i32,
     restart_count: u32,
     retry_at: Option<Instant>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct WakeConfig {
+    #[serde(default)]
+    timer: Option<TimerDefinition>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct TimerDefinition {
+    #[serde(default)]
+    initial_ms: Option<u64>,
+    interval_ms: u64,
+    #[serde(default)]
+    one_shot: bool,
+}
+
+#[derive(Clone, Debug)]
+struct TimerConfig {
+    initial_ms: u64,
+    interval_ms: u64,
+    one_shot: bool,
+}
+
+struct TimerState {
+    service: Service,
+    config: TimerConfig,
+    next_at: Option<Instant>,
+    wake_pending: bool,
 }
 
 fn init_message() -> &'static str {
@@ -106,6 +138,20 @@ fn load_service(path: &Path) -> Result<Service, String> {
         return Err(format!("{}: service.command cannot be empty", path.display()));
     }
 
+    let timer = match file.wake.and_then(|wake| wake.timer) {
+        Some(timer) => {
+            if timer.interval_ms == 0 {
+                return Err(format!("{}: wake.timer.interval_ms must be greater than zero", path.display()));
+            }
+            Some(TimerConfig {
+                initial_ms: timer.initial_ms.unwrap_or(timer.interval_ms),
+                interval_ms: timer.interval_ms,
+                one_shot: timer.one_shot,
+            })
+        }
+        None => None,
+    };
+
     Ok(Service {
         name: definition.name,
         command: definition.command,
@@ -113,6 +159,7 @@ fn load_service(path: &Path) -> Result<Service, String> {
         restart: parse_restart(&definition.restart)
             .map_err(|error| format!("{}: {error}", path.display()))?,
         backoff_ms: definition.backoff_ms,
+        timer,
     })
 }
 
@@ -281,7 +328,21 @@ fn run_init() -> i32 {
     };
 
     let mut running = BTreeMap::<i32, RunningService>::new();
+    let mut timer_states = BTreeMap::<String, TimerState>::new();
+    let booted_at = Instant::now();
     for service in services {
+        if let Some(timer) = &service.timer {
+            timer_states.insert(
+                service.name.clone(),
+                TimerState {
+                    service: service.clone(),
+                    config: timer.clone(),
+                    next_at: Some(booted_at + Duration::from_millis(timer.initial_ms)),
+                    wake_pending: false,
+                },
+            );
+            continue;
+        }
         match spawn(&service) {
             Ok(pid) => {
                 println!("HasardOS init: started {} (pid {})", service.name, pid);
@@ -320,6 +381,37 @@ fn run_init() -> i32 {
                     entry.retry_at = Some(Instant::now() + delay);
                     entry.pid = 0;
                     retry_queue.push(entry);
+                } else if timer_states
+                    .get(&entry.service.name)
+                    .is_some_and(|timer| timer.wake_pending)
+                {
+                    match spawn(&entry.service) {
+                        Ok(new_pid) => {
+                            println!(
+                                "HasardOS init: timer wake restarted {} (pid {})",
+                                entry.service.name,
+                                new_pid
+                            );
+                            entry.pid = new_pid;
+                            entry.retry_at = None;
+                            let name = entry.service.name.clone();
+                            running.insert(new_pid, entry);
+                            if let Some(timer) = timer_states.get_mut(&name) {
+                                timer.wake_pending = false;
+                            }
+                        }
+                        Err(error) => {
+                            eprintln!(
+                                "HasardOS init: timer wake could not start {}: {}",
+                                entry.service.name,
+                                error
+                            );
+                            entry.pid = 0;
+                            entry.retry_at =
+                                Some(Instant::now() + Duration::from_millis(entry.service.backoff_ms));
+                            retry_queue.push(entry);
+                        }
+                    }
                 }
             } else {
                 println!(
@@ -331,6 +423,70 @@ fn run_init() -> i32 {
         }
 
         let now = Instant::now();
+        let timer_names = timer_states.keys().cloned().collect::<Vec<_>>();
+        for name in timer_names {
+            let due = timer_states
+                .get(&name)
+                .and_then(|timer| timer.next_at)
+                .is_some_and(|next_at| now >= next_at);
+            if !due {
+                continue;
+            }
+
+            let (interval_ms, one_shot) = timer_states
+                .get(&name)
+                .map(|timer| (timer.config.interval_ms, timer.config.one_shot))
+                .unwrap();
+            timer_states.get_mut(&name).unwrap().next_at =
+                if one_shot { None } else { Some(now + Duration::from_millis(interval_ms)) };
+
+            let service_running = running
+                .values()
+                .any(|entry| entry.service.name == name);
+            let service_retrying = retry_queue
+                .iter()
+                .any(|entry| entry.service.name == name);
+
+            if let Some(timer) = timer_states.get_mut(&name) {
+                timer.wake_pending = true;
+            }
+
+            if !service_running && !service_retrying {
+                let service = timer_states[&name].service.clone();
+                match spawn(&service) {
+                    Ok(pid) => {
+                        println!(
+                            "HasardOS init: timer wake started {} (pid {})",
+                            service.name,
+                            pid
+                        );
+                        running.insert(
+                            pid,
+                            RunningService {
+                                service,
+                                pid,
+                                restart_count: 0,
+                                retry_at: None,
+                            },
+                        );
+                        if let Some(timer) = timer_states.get_mut(&name) {
+                            timer.wake_pending = false;
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("HasardOS init: timer wake could not start {}: {}", name, error);
+                        let service = timer_states[&name].service.clone();
+                        retry_queue.push(RunningService {
+                            service,
+                            pid: 0,
+                            restart_count: 0,
+                            retry_at: Some(now + Duration::from_millis(timer_states[&name].service.backoff_ms)),
+                        });
+                    }
+                }
+            }
+        }
+
         let mut i = 0;
         while i < retry_queue.len() {
             if retry_queue[i].retry_at.is_some_and(|retry_at| now >= retry_at) {
@@ -338,9 +494,13 @@ fn run_init() -> i32 {
                 match spawn(&entry.service) {
                     Ok(pid) => {
                         println!("HasardOS init: restarted {} (pid {})", entry.service.name, pid);
+                        let name = entry.service.name.clone();
                         entry.pid = pid;
                         entry.retry_at = None;
                         running.insert(pid, entry);
+                        if let Some(timer) = timer_states.get_mut(&name) {
+                            timer.wake_pending = false;
+                        }
                     }
                     Err(error) => {
                         eprintln!("HasardOS init: cannot restart {}: {}", entry.service.name, error);
@@ -433,5 +593,52 @@ backoff_ms = 250
         assert!(should_restart(RestartPolicy::OnFailure, 42 << 8));
         assert!(!should_restart(RestartPolicy::Never, 42 << 8));
         assert!(should_restart(RestartPolicy::Always, 0));
+    }
+
+    #[test]
+    fn loads_timer_wake_configuration() {
+        let path = Path::new("/tmp/hasardos-timer-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "timer-service"
+command = "/bin/service"
+restart = "never"
+backoff_ms = 100
+
+[wake.timer]
+initial_ms = 250
+interval_ms = 1000
+one_shot = true
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        let timer = service.timer.unwrap();
+        assert_eq!(timer.initial_ms, 250);
+        assert_eq!(timer.interval_ms, 1000);
+        assert!(timer.one_shot);
+    }
+
+    #[test]
+    fn rejects_zero_timer_interval() {
+        let path = Path::new("/tmp/hasardos-zero-timer.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "timer-service"
+command = "/bin/service"
+
+[wake.timer]
+interval_ms = 0
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+
+        assert!(error.contains("interval_ms must be greater than zero"));
     }
 }

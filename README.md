@@ -66,5 +66,34 @@ Supported restart values are `always`, `on-failure`, and `never`.
 The backoff starts at `backoff_ms` and doubles after every restart, capped at
 30 seconds.
 
+## Timer wake
+
+A service can optionally have one timer in TOML:
+
+```toml
+[service]
+name = "sensor"
+command = "/bin/sensor"
+restart = "never"
+backoff_ms = 250
+
+[wake.timer]
+initial_ms = 1000
+interval_ms = 5000
+one_shot = false
+```
+
+`interval_ms` must be greater than zero. `initial_ms` defaults to
+`interval_ms`; `one_shot` defaults to false.
+
+A timer starts a stopped service. If the service is already running, only one
+wake remains pending and timer ticks are not cumulative. A periodic timer also
+does not start duplicate instances. Timer-triggered starts are independent of
+restart backoff and do not increase `restart_count`.
+
+If a policy restart is already pending, it satisfies the timer wake and no
+second instance is started. On exit with `never` or a successful exit with
+`on-failure`, a pending timer wake restarts once.
+
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.
