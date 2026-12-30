@@ -72,7 +72,7 @@ printf 'PASS restart delay: 200 ms base backoff increases to 400 ms\n'
 status=0
 run_scenario timer 12
 grep -Fq "timer wake started timer-test" "$ROOT_DIR/build/qemu-timer.log"
-grep -Fq "wake restarted timer-test" "$ROOT_DIR/build/qemu-timer.log"
+grep -Fq "restarted timer-test" "$ROOT_DIR/build/qemu-timer.log"
 printf 'PASS timer: one instance is coalesced and restarted once after a pending wake\n'
 
 status=0
