@@ -20,6 +20,81 @@ extern "C" {
     fn _exit(status: i32) -> !;
     fn signal(signum: i32, handler: usize) -> usize;
     fn dup2(oldfd: i32, newfd: i32) -> i32;
+    fn unshare(flags: i64) -> i32;
+    fn sethostname(name: *const i8, length: usize) -> i32;
+    fn mount(
+        source: *const i8,
+        target: *const i8,
+        filesystem: *const i8,
+        flags: u64,
+        data: *const i8,
+    ) -> i32;
+}
+
+const CLONE_NEWNS: i64 = 0x0002_0000;
+const CLONE_NEWUTS: i64 = 0x0400_0000;
+const CLONE_NEWIPC: i64 = 0x0800_0000;
+const CLONE_NEWPID: i64 = 0x2000_0000;
+const CLONE_NEWNET: i64 = 0x4000_0000;
+const MS_NOSUID: u64 = 2;
+const MS_NODEV: u64 = 4;
+const MS_NOEXEC: u64 = 8;
+
+fn apply_isolation(service: &Service) -> Result<(), String> {
+    let isolation = &service.isolation;
+    let mut flags = 0_i64;
+    if isolation.mount {
+        flags |= CLONE_NEWNS;
+    }
+    if isolation.uts {
+        flags |= CLONE_NEWUTS;
+    }
+    if isolation.ipc {
+        flags |= CLONE_NEWIPC;
+    }
+    if isolation.pid {
+        flags |= CLONE_NEWPID;
+    }
+    if isolation.net {
+        flags |= CLONE_NEWNET;
+    }
+    if flags != 0 {
+        // SAFETY: unshare accepts only the flag bitmask and returns a status.
+        let result = unsafe { unshare(flags) };
+        if result < 0 {
+            return Err(format!("unshare() failed for {} (errno {})", service.name, std::io::Error::last_os_error()));
+        }
+    }
+
+    if isolation.pid || isolation.mount {
+        // SAFETY: procfs mount operands are valid C strings.
+        let mounted = unsafe {
+            mount(
+                b"proc\0".as_ptr().cast::<i8>(),
+                b"/proc\0".as_ptr().cast::<i8>(),
+                b"proc\0".as_ptr().cast::<i8>(),
+                MS_NOSUID | MS_NODEV | MS_NOEXEC,
+                std::ptr::null(),
+            )
+        };
+        if mounted < 0 {
+            return Err(format!(
+                "proc mount failed for {} ({})",
+                service.name,
+                std::io::Error::last_os_error()
+            ));
+        }
+    }
+
+    if let Some(hostname) = &isolation.hostname {
+        let hostname = c_string(hostname)?;
+        // SAFETY: hostname is a valid bounded C string for sethostname.
+        let result = unsafe { sethostname(hostname.as_ptr(), hostname.as_bytes().len()) };
+        if result < 0 {
+            return Err(format!("sethostname() failed for {} ({})", service.name, std::io::Error::last_os_error()));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -51,6 +126,12 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
     if pid == 0 {
         unsafe {
             let _ = setpgid(0, 0);
+        }
+        if let Err(error) = apply_isolation(service) {
+            eprintln!("HasardOS init: cannot apply isolation for {}: {}", service.name, error);
+            unsafe { _exit(126); }
+        }
+        unsafe {
             if let Some((listener_fd, target_fd)) = listener {
                 if dup2(listener_fd, target_fd) < 0 {
                     _exit(127);

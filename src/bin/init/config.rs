@@ -23,6 +23,8 @@ struct ServiceFile {
     wake: Option<WakeConfig>,
     #[serde(default)]
     limits: Option<LimitsDefinition>,
+    #[serde(default)]
+    isolation: Option<IsolationDefinition>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -47,6 +49,22 @@ struct LimitsDefinition {
     cpu_quota_us: Option<u64>,
     #[serde(default)]
     cpu_period_us: Option<u64>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct IsolationDefinition {
+    #[serde(default)]
+    pid: bool,
+    #[serde(default)]
+    mount: bool,
+    #[serde(default)]
+    uts: bool,
+    #[serde(default)]
+    ipc: bool,
+    #[serde(default)]
+    net: bool,
+    #[serde(default)]
+    hostname: Option<String>,
 }
 
 fn default_restart() -> String {
@@ -134,6 +152,16 @@ pub struct LimitsConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct IsolationConfig {
+    pub pid: bool,
+    pub mount: bool,
+    pub uts: bool,
+    pub ipc: bool,
+    pub net: bool,
+    pub hostname: Option<String>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Service {
     pub name: String,
     pub command: String,
@@ -143,6 +171,7 @@ pub struct Service {
     pub timer: Option<TimerConfig>,
     pub socket: Option<SocketConfig>,
     pub limits: Option<LimitsConfig>,
+    pub isolation: IsolationConfig,
 }
 
 pub fn parse_restart(value: &str) -> Result<RestartPolicy, String> {
@@ -245,6 +274,35 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         None => None,
     };
 
+    let isolation = match file.isolation.as_ref() {
+        Some(isolation) => {
+            if let Some(hostname) = &isolation.hostname {
+                if !isolation.uts {
+                    return Err(format!("{}: isolation.hostname requires isolation.uts = true", path.display()));
+                }
+                if hostname.is_empty() || hostname.len() > 64 {
+                    return Err(format!("{}: isolation.hostname must contain 1 to 64 bytes", path.display()));
+                }
+            }
+            IsolationConfig {
+                pid: isolation.pid,
+                mount: isolation.mount || isolation.pid,
+                uts: isolation.uts,
+                ipc: isolation.ipc,
+                net: isolation.net,
+                hostname: isolation.hostname.clone(),
+            }
+        }
+        None => IsolationConfig {
+            pid: false,
+            mount: false,
+            uts: false,
+            ipc: false,
+            net: false,
+            hostname: None,
+        },
+    };
+
     Ok(Service {
         name: file.service.name,
         command: file.service.command,
@@ -255,6 +313,7 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         timer,
         socket,
         limits,
+        isolation,
     })
 }
 

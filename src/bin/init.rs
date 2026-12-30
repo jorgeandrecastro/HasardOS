@@ -253,4 +253,76 @@ cpu_period_us = 100000
         fs::remove_file(path).unwrap();
         assert!(error.contains("cannot exceed cpu_period_us"));
     }
+
+    #[test]
+    fn loads_isolation_configuration() {
+        let path = Path::new("/tmp/hasardos-isolation-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "isolated"
+command = "/bin/service"
+
+[isolation]
+pid = true
+mount = true
+uts = true
+ipc = true
+net = true
+hostname = "isolated"
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        assert!(service.isolation.pid);
+        assert!(service.isolation.mount);
+        assert!(service.isolation.uts);
+        assert!(service.isolation.ipc);
+        assert!(service.isolation.net);
+        assert_eq!(service.isolation.hostname.as_deref(), Some("isolated"));
+    }
+
+    #[test]
+    fn isolation_is_default_closed() {
+        let path = Path::new("/tmp/hasardos-no-isolation-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "plain"
+command = "/bin/service"
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        assert!(!service.isolation.pid);
+        assert!(!service.isolation.mount);
+        assert!(!service.isolation.uts);
+        assert!(!service.isolation.ipc);
+        assert!(!service.isolation.net);
+    }
+
+    #[test]
+    fn rejects_hostname_without_uts_namespace() {
+        let path = Path::new("/tmp/hasardos-invalid-isolation.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "invalid"
+command = "/bin/service"
+
+[isolation]
+pid = true
+hostname = "invalid"
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+
+        assert!(error.contains("requires isolation.uts"));
+    }
 }

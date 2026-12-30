@@ -97,3 +97,13 @@ grep -Fq "memory.max=33554432" "$ROOT_DIR/build/qemu-cgroup.log"
 grep -Fq "pids.max=8" "$ROOT_DIR/build/qemu-cgroup.log"
 grep -Fq "cpu.max=25000 100000" "$ROOT_DIR/build/qemu-cgroup.log"
 printf 'PASS cgroups: service is isolated with memory, pids and CPU limits\n'
+
+status=0
+run_scenario isolation 12
+grep -Fq "NSpid:" "$ROOT_DIR/build/qemu-isolation.log"
+grep -Fq "namespace pid=" "$ROOT_DIR/build/qemu-isolation.log"
+grep -Fq "namespace mnt=" "$ROOT_DIR/build/qemu-isolation.log"
+grep -Fq "namespace uts=" "$ROOT_DIR/build/qemu-isolation.log"
+grep -Fq "namespace ipc=" "$ROOT_DIR/build/qemu-isolation.log"
+grep -Fq "namespace net=" "$ROOT_DIR/build/qemu-isolation.log"
+printf 'PASS isolation: PID, mount, UTS, IPC and network namespaces are entered\n'

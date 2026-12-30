@@ -152,6 +152,35 @@ fn main() {
                 println!("HasardOS service-test: {}={}", name, value.trim());
             }
         }
+
+        if args.iter().any(|arg| arg == "--show-isolation") {
+            thread::sleep(Duration::from_millis(100));
+            if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+                for line in status.lines() {
+                    if line.starts_with("NSpid:") || line.starts_with("NStgid:") {
+                        println!("HasardOS service-test: {}", line);
+                    }
+                }
+            }
+            for (name, path) in [
+                ("pid", "/proc/thread-self/ns/pid"),
+                ("mnt", "/proc/thread-self/ns/mnt"),
+                ("uts", "/proc/thread-self/ns/uts"),
+                ("ipc", "/proc/thread-self/ns/ipc"),
+                ("net", "/proc/thread-self/ns/net"),
+            ] {
+                if let Ok(namespace) = std::fs::read_link(path) {
+                    println!(
+                        "HasardOS service-test: namespace {}={}",
+                        name,
+                        namespace.to_string_lossy()
+                    );
+                }
+            }
+            loop {
+                thread::sleep(Duration::from_secs(3600));
+            }
+        }
     }
 
     if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms") {

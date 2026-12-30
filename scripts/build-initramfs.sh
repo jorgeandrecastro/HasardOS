@@ -141,6 +141,24 @@ cpu_quota_us = 25000
 cpu_period_us = 100000
 EOF
 ;;
+isolation)
+cat > "$INITRAMFS/etc/hasardos/services/isolation-test.toml" <<'EOF'
+[service]
+name = "isolation-test"
+command = "/bin/service-test"
+args = ["--show-isolation"]
+restart = "never"
+backoff_ms = 100
+
+[isolation]
+pid = true
+mount = true
+uts = true
+ipc = true
+net = true
+hostname = "hasardos-isolated"
+EOF
+;;
 invalid)
 cat > "$INITRAMFS/etc/hasardos/services/invalid.toml" <<'EOF'
 [service
