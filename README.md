@@ -1,0 +1,65 @@
+# HasardOS
+
+HasardOS is an experimental Linux-based embedded distribution. It uses Linux as
+the kernel and keeps process lifecycle management in a Rust PID 1.
+
+This repository currently implements the 0.1 process supervisor:
+
+- a static Rust `init` binary for `x86_64-unknown-linux-musl`;
+- an initramfs containing `/init`;
+- a QEMU x86_64 boot script;
+- TOML service discovery under `/etc/hasardos/services`;
+- child startup with `fork`/`execve`;
+- zombie reaping and restart backoff;
+- SIGINT/SIGTERM shutdown handling;
+- a static test service.
+
+## Prerequisites
+
+- Rust 1.97.0 with `x86_64-unknown-linux-musl`;
+- GNU cpio;
+- gzip;
+- QEMU;
+- an x86_64 Linux kernel in bzImage format.
+
+## Build and run
+
+The scripts first search `/boot/vmlinuz-*` if no kernel is configured.
+
+```sh
+KERNEL=/path/to/bzImage ./scripts/run-qemu.sh
+```
+
+Or copy a kernel to `kernel/bzImage` and run:
+
+```sh
+./scripts/run-qemu.sh
+```
+
+Stop QEMU with `Ctrl+A`, then `X`.
+
+## Test
+
+```sh
+./scripts/test-initramfs.sh
+```
+
+## Service format
+
+Each file under `/etc/hasardos/services` uses the `[service]` table:
+
+```toml
+[service]
+name = "sensor"
+command = "/bin/sensor"
+args = ["--rate", "10"]
+restart = "on-failure"
+backoff_ms = 250
+```
+
+Supported restart values are `always`, `on-failure`, and `never`.
+The backoff starts at `backoff_ms` and doubles after every restart, capped at
+30 seconds.
+
+During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
+then sends SIGKILL to children that remain.

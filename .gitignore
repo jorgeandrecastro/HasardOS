@@ -1,0 +1,4 @@
+/build/
+/target/
+/kernel/bzImage
+/STATE.md

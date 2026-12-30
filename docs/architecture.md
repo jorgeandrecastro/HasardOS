@@ -1,0 +1,33 @@
+# Architecture
+
+HasardOS is not a new kernel. Linux provides scheduling, process management,
+interrupt handling and asynchronous I/O.
+
+The 0.1 stage is intentionally narrow:
+
+1. The Linux kernel boots from an initramfs.
+2. The kernel starts `/init` as PID 1.
+3. PID 1 prints a startup marker.
+4. PID 1 reads `/etc/hasardos/services/*.toml`.
+5. Each service is started once, in sorted filename order.
+6. PID 1 reaps children with `waitpid(..., WNOHANG)`.
+7. PID 1 applies the restart policy and increasing backoff.
+8. PID 1 handles SIGINT/SIGTERM by stopping all children and reaping them.
+
+The init binary is statically linked with musl and has no external Rust
+dependencies. It contains no unsafe blocks at this stage.
+
+## Unsafe boundaries
+
+The first unsafe boundaries are Linux process APIs declared in the init:
+
+- `fork`: creates a child process;
+- `execve`: replaces the child image;
+- `waitpid`: reaps child statuses;
+- `kill`: sends shutdown signals;
+- `setpgid`: creates a separate process group;
+- `signal`: installs PID 1 shutdown handlers.
+
+Each use is deliberately isolated in a small helper. The child calls only
+`setpgid`, `execve`, and `_exit` after `fork`; it does not run Rust I/O or
+allocation code before `execve`.
