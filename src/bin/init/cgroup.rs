@@ -2,7 +2,7 @@ use super::config::{LimitsConfig, Service};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-extern "C" {
+unsafe extern "C" {
     fn mount(
         source: *const i8,
         target: *const i8,

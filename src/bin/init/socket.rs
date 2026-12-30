@@ -1,7 +1,7 @@
 use super::config::SocketConfig;
 use super::process::c_string;
 
-extern "C" {
+unsafe extern "C" {
     fn socket(domain: i32, kind: i32, protocol: i32) -> i32;
     fn bind(fd: i32, address: *const SockAddrUn, length: u32) -> i32;
     fn listen(fd: i32, backlog: i32) -> i32;

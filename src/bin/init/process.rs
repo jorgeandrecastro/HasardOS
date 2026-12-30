@@ -11,7 +11,7 @@ pub const WNOHANG: i32 = 1;
 
 pub static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
-extern "C" {
+unsafe extern "C" {
     fn fork() -> i32;
     fn execve(path: *const i8, argv: *const *const i8, envp: *const *const i8) -> i32;
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;

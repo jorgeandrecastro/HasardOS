@@ -2,7 +2,7 @@ use std::thread;
 use std::time::Duration;
 use std::os::unix::net::UnixStream;
 
-extern "C" {
+unsafe extern "C" {
     fn fork() -> i32;
     fn execve(path: *const i8, argv: *const *const i8, envp: *const *const i8) -> i32;
     fn getppid() -> i32;
