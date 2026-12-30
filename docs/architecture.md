@@ -18,6 +18,14 @@ The 0.1 stage is intentionally narrow:
 11. PID 1 may create a Unix listener and pass it to a service at fd 3.
 12. Socket connections start a stopped service or set one pending wake.
 
+## PID 1 source layout
+
+- `src/bin/init.rs`: binary entry point and unit tests;
+- `src/bin/init/config.rs`: TOML types and validation;
+- `src/bin/init/process.rs`: Linux process APIs, groups and backoff;
+- `src/bin/init/socket.rs`: Unix socket listener helpers;
+- `src/bin/init/supervisor.rs`: service state machine and event loop.
+
 The init binary is statically linked with musl and has no external Rust
 dependencies. It contains no unsafe blocks at this stage.
 
