@@ -11,6 +11,8 @@ extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
     fn signal(signum: i32, handler: usize) -> usize;
     fn _exit(status: i32) -> !;
+    fn gethostname(name: *mut i8, length: usize) -> i32;
+    fn getgroups(size: i32, list: *mut u32) -> i32;
 }
 
 fn main() {
@@ -152,34 +154,62 @@ fn main() {
                 println!("HasardOS service-test: {}={}", name, value.trim());
             }
         }
+    }
 
-        if args.iter().any(|arg| arg == "--show-isolation") {
-            thread::sleep(Duration::from_millis(100));
-            if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
-                for line in status.lines() {
-                    if line.starts_with("NSpid:") || line.starts_with("NStgid:") {
-                        println!("HasardOS service-test: {}", line);
-                    }
+    if args.iter().any(|arg| arg == "--show-isolation") {
+        thread::sleep(Duration::from_millis(100));
+        let mut hostname = [0_i8; 65];
+        // SAFETY: hostname points to writable 65-byte storage.
+        let hostname_result = unsafe { gethostname(hostname.as_mut_ptr(), hostname.len()) };
+        if hostname_result == 0 {
+            let end = hostname.iter().position(|character| *character == 0).unwrap_or(hostname.len());
+            let hostname_bytes = hostname[..end]
+                .iter()
+                .map(|character| *character as u8)
+                .collect::<Vec<_>>();
+            let hostname = String::from_utf8_lossy(&hostname_bytes);
+            println!("HasardOS service-test: hostname={}", hostname);
+        }
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+            for line in status.lines() {
+                if line.starts_with("NSpid:") || line.starts_with("NStgid:") {
+                    println!("HasardOS service-test: {}", line);
                 }
             }
-            for (name, path) in [
-                ("pid", "/proc/thread-self/ns/pid"),
-                ("mnt", "/proc/thread-self/ns/mnt"),
-                ("uts", "/proc/thread-self/ns/uts"),
-                ("ipc", "/proc/thread-self/ns/ipc"),
-                ("net", "/proc/thread-self/ns/net"),
-            ] {
-                if let Ok(namespace) = std::fs::read_link(path) {
-                    println!(
-                        "HasardOS service-test: namespace {}={}",
-                        name,
-                        namespace.to_string_lossy()
-                    );
+
+            if args.iter().any(|arg| arg == "--seccomp-ok") {
+                println!("HasardOS service-test: seccomp allowed service running");
+                loop {
+                    thread::sleep(Duration::from_secs(3600));
                 }
             }
-            loop {
-                thread::sleep(Duration::from_secs(3600));
+
+            if args.iter().any(|arg| arg == "--seccomp-denial") {
+                println!("HasardOS service-test: seccomp denial call starting");
+                unsafe {
+                    let _ = getgroups(0, std::ptr::null_mut());
+                }
+                println!("HasardOS service-test: seccomp denial unexpectedly returned");
+                return;
             }
+        }
+        for (name, path) in [
+            ("pid", "/proc/thread-self/ns/pid"),
+            ("mnt", "/proc/thread-self/ns/mnt"),
+            ("uts", "/proc/thread-self/ns/uts"),
+            ("ipc", "/proc/thread-self/ns/ipc"),
+            ("net", "/proc/thread-self/ns/net"),
+        ] {
+            if let Ok(namespace) = std::fs::read_link(path) {
+                println!(
+                    "HasardOS service-test: namespace {}={}",
+                    name,
+                    namespace.to_string_lossy()
+                );
+            }
+        }
+        loop {
+            thread::sleep(Duration::from_secs(3600));
         }
     }
 

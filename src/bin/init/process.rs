@@ -29,6 +29,281 @@ extern "C" {
         flags: u64,
         data: *const i8,
     ) -> i32;
+    fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
+}
+
+fn seccomp_syscall(operation: u32, flags: u32, program: *const SockFprog) -> i64 {
+    // SAFETY: inline asm uses the Linux x86_64 syscall ABI. `program` points
+    // to a live SockFprog for the duration of the seccomp syscall.
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        let result: i64;
+        std::arch::asm!(
+            "syscall",
+            in("rax") 317_i64,
+            in("rdi") operation as i64,
+            in("rsi") flags as i64,
+            in("rdx") program as i64,
+            lateout("rax") result,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+        result
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let _ = (operation, flags, program);
+        -1
+    }
+}
+
+const PR_SET_NO_NEW_PRIVS: i32 = 38;
+const SECCOMP_SET_MODE_FILTER: u32 = 1;
+const SECCOMP_FILTER_FLAG_LOG: u32 = 2;
+const AUDIT_ARCH_X86_64: u32 = 0xc000003e;
+const BPF_LD: u16 = 0x00;
+const BPF_W: u16 = 0x00;
+const BPF_ABS: u16 = 0x20;
+const BPF_JMP: u16 = 0x05;
+const BPF_JEQ: u16 = 0x10;
+const BPF_K: u16 = 0x00;
+const BPF_RET: u16 = 0x06;
+const SECCOMP_RET_KILL: u32 = 0;
+const SECCOMP_RET_ALLOW: u32 = 0x7fff0000;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct SockFilter {
+    code: u16,
+    jt: u8,
+    jf: u8,
+    k: u32,
+}
+
+#[repr(C)]
+struct SockFprog {
+    len: u16,
+    filter: *const SockFilter,
+}
+
+fn syscall_number(name: &str) -> Option<u32> {
+    Some(match name {
+        "read" => 0,
+        "write" => 1,
+        "open" => 2,
+        "close" => 3,
+        "stat" => 4,
+        "fstat" => 5,
+        "lstat" => 6,
+        "poll" => 7,
+        "lseek" => 8,
+        "mmap" => 9,
+        "mprotect" => 10,
+        "munmap" => 11,
+        "brk" => 12,
+        "mincore" => 27,
+        "madvise" => 28,
+        "rt_sigaction" => 13,
+        "rt_sigprocmask" => 14,
+        "rt_sigreturn" => 15,
+        "ioctl" => 16,
+        "pread64" => 17,
+        "pwrite64" => 18,
+        "readv" => 19,
+        "writev" => 20,
+        "access" => 21,
+        "pipe" => 22,
+        "select" => 23,
+        "dup" => 32,
+        "dup2" => 33,
+        "nanosleep" => 35,
+        "getitimer" => 36,
+        "setitimer" => 38,
+        "getppid" => 110,
+        "getpid" => 39,
+        "kill" => 62,
+        "getuid" => 102,
+        "getgid" => 104,
+        "geteuid" => 107,
+        "getegid" => 108,
+        "gettid" => 186,
+        "socket" => 41,
+        "connect" => 42,
+        "accept" => 43,
+        "sendto" => 44,
+        "recvfrom" => 45,
+        "bind" => 49,
+        "listen" => 50,
+        "clone" => 56,
+        "fork" => 57,
+        "vfork" => 58,
+        "execve" => 59,
+        "exit" => 60,
+        "wait4" => 61,
+        "uname" => 63,
+        "fcntl" => 72,
+        "getcwd" => 79,
+        "unlink" => 87,
+        "readlink" => 89,
+        "umask" => 95,
+        "getrlimit" => 97,
+        "gettimeofday" => 96,
+        "getgroups" => 115,
+        "setgroups" => 116,
+        "getpgid" => 121,
+        "getpgrp" => 111,
+        "sigaltstack" => 131,
+        "setpriority" => 141,
+        "statfs" => 137,
+        "sched_yield" => 24,
+        "sched_getaffinity" => 204,
+        "sched_setaffinity" => 203,
+        "prctl" => 157,
+        "arch_prctl" => 158,
+        "setrlimit" => 160,
+        "restart_syscall" => 219,
+        "set_tid_address" => 218,
+        "futex" => 202,
+        "tgkill" => 234,
+        "clock_getres" => 229,
+        "clock_nanosleep" => 230,
+        "clock_gettime" => 228,
+        "exit_group" => 231,
+        "epoll_wait" => 232,
+        "epoll_ctl" => 233,
+        "statx" => 332,
+        "prlimit64" => 302,
+        "setns" => 308,
+        "openat" => 257,
+        "newfstatat" => 262,
+        "readlinkat" => 267,
+        "set_robust_list" => 273,
+        "getrandom" => 318,
+        "membarrier" => 324,
+        "clone3" => 435,
+        "close_range" => 436,
+        "rseq" => 334,
+        _other => return None,
+    })
+}
+
+fn apply_seccomp(service: &Service) -> Result<(), String> {
+    if !service.security.seccomp {
+        return Ok(());
+    }
+
+    let mut allowed = vec![
+        "read", "write", "close", "fstat", "mmap", "mprotect", "munmap", "brk",
+        "madvise", "mincore", "getitimer", "setitimer",
+        "rt_sigaction", "rt_sigprocmask", "rt_sigreturn", "ioctl", "pread64", "pwrite64",
+        "sigaltstack",
+        "readv", "writev", "access", "pipe", "poll", "lseek", "nanosleep",
+        "getpid", "getppid", "gettid", "getuid", "geteuid", "getgid", "getegid",
+        "socket", "connect", "accept", "sendto", "recvfrom", "bind",
+        "listen", "execve", "exit", "exit_group", "wait4", "fcntl", "readlink",
+        "kill", "getpgrp", "getpgid", "statfs", "statx",
+        "uname", "getcwd", "unlink", "umask", "getrlimit", "gettimeofday",
+        "prctl", "arch_prctl", "prlimit64", "set_tid_address",
+        "futex", "clock_nanosleep", "clock_gettime", "epoll_wait", "epoll_ctl",
+        "clock_getres", "tgkill", "membarrier", "clone3", "close_range",
+        "openat", "newfstatat", "readlinkat", "set_robust_list", "getrandom",
+        "rseq", "sched_yield", "sched_getaffinity",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect::<Vec<_>>();
+    allowed.extend(service.security.allow.clone());
+    allowed.sort();
+    allowed.dedup();
+
+    let mut numbers = Vec::<u32>::new();
+    for name in allowed {
+        if let Some(number) = syscall_number(&name) {
+            numbers.push(number);
+        } else {
+            return Err(format!("unknown allowed syscall: {}", name));
+        }
+    }
+    numbers.sort();
+    numbers.dedup();
+
+    let mut filters = Vec::<SockFilter>::new();
+    filters.push(SockFilter {
+        code: BPF_LD | BPF_W | BPF_ABS,
+        jt: 0,
+        jf: 0,
+        k: 4,
+    });
+    filters.push(SockFilter {
+        code: BPF_JMP | BPF_JEQ | BPF_K,
+        jt: 1,
+        jf: 0,
+        k: AUDIT_ARCH_X86_64,
+    });
+    filters.push(SockFilter {
+        code: BPF_RET | BPF_K,
+        jt: 0,
+        jf: 0,
+        k: SECCOMP_RET_KILL,
+    });
+    filters.push(SockFilter {
+        code: BPF_LD | BPF_W | BPF_ABS,
+        jt: 0,
+        jf: 0,
+        k: 0,
+    });
+    for number in numbers {
+        filters.push(SockFilter {
+            code: BPF_JMP | BPF_JEQ | BPF_K,
+            jt: 0,
+            jf: 1,
+            k: number,
+        });
+        filters.push(SockFilter {
+            code: BPF_RET | BPF_K,
+            jt: 0,
+            jf: 0,
+            k: SECCOMP_RET_ALLOW,
+        });
+    }
+    filters.push(SockFilter {
+        code: BPF_RET | BPF_K,
+        jt: 0,
+        jf: 0,
+        k: SECCOMP_RET_KILL,
+    });
+
+    // SAFETY: prctl with PR_SET_NO_NEW_PRIVS requires no privilege and only
+    // integer arguments.
+    let no_new_privs =
+        unsafe { prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
+    if no_new_privs < 0 {
+        return Err(format!(
+            "prctl(PR_SET_NO_NEW_PRIVS) failed for {} ({})",
+            service.name,
+            std::io::Error::last_os_error()
+        ));
+    }
+
+    let program = SockFprog {
+        len: filters.len() as u16,
+        filter: filters.as_ptr(),
+    };
+    // SAFETY: program references a live filter array for the seccomp syscall.
+    let installed = seccomp_syscall(
+        SECCOMP_SET_MODE_FILTER,
+        SECCOMP_FILTER_FLAG_LOG,
+        &program,
+    );
+    if installed < 0 {
+        return Err(format!(
+            "seccomp() failed for {} ({})",
+            service.name,
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
 }
 
 const CLONE_NEWNS: i64 = 0x0002_0000;
@@ -51,9 +326,6 @@ fn apply_isolation(service: &Service) -> Result<(), String> {
     }
     if isolation.ipc {
         flags |= CLONE_NEWIPC;
-    }
-    if isolation.pid {
-        flags |= CLONE_NEWPID;
     }
     if isolation.net {
         flags |= CLONE_NEWNET;
@@ -131,6 +403,10 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
             eprintln!("HasardOS init: cannot apply isolation for {}: {}", service.name, error);
             unsafe { _exit(126); }
         }
+        if let Err(error) = apply_seccomp(service) {
+            eprintln!("HasardOS init: cannot apply seccomp for {}: {}", service.name, error);
+            unsafe { _exit(126); }
+        }
         unsafe {
             if let Some((listener_fd, target_fd)) = listener {
                 if dup2(listener_fd, target_fd) < 0 {
@@ -153,6 +429,17 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
 
 pub fn spawn(service: &Service) -> Result<i32, String> {
     spawn_with_listener(service, None)
+}
+
+pub fn unshare_pid_namespace() -> Result<(), String> {
+    // SAFETY: CLONE_NEWPID is the only flag passed. The namespace affects
+    // subsequently forked children; PID 1 remains in the initial namespace.
+    let result = unsafe { unshare(CLONE_NEWPID) };
+    if result < 0 {
+        Err(format!("unshare(CLONE_NEWPID) failed: {}", std::io::Error::last_os_error()))
+    } else {
+        Ok(())
+    }
 }
 
 pub fn wait_one() -> Option<(i32, i32)> {

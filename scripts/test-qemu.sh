@@ -101,9 +101,18 @@ printf 'PASS cgroups: service is isolated with memory, pids and CPU limits\n'
 status=0
 run_scenario isolation 12
 grep -Fq "NSpid:" "$ROOT_DIR/build/qemu-isolation.log"
+grep -Eq "NSpid:[[:space:]]+1" "$ROOT_DIR/build/qemu-isolation.log"
+grep -Fq "hostname=hasardos-isolated" "$ROOT_DIR/build/qemu-isolation.log"
 grep -Fq "namespace pid=" "$ROOT_DIR/build/qemu-isolation.log"
 grep -Fq "namespace mnt=" "$ROOT_DIR/build/qemu-isolation.log"
 grep -Fq "namespace uts=" "$ROOT_DIR/build/qemu-isolation.log"
 grep -Fq "namespace ipc=" "$ROOT_DIR/build/qemu-isolation.log"
 grep -Fq "namespace net=" "$ROOT_DIR/build/qemu-isolation.log"
 printf 'PASS isolation: PID, mount, UTS, IPC and network namespaces are entered\n'
+
+status=0
+run_scenario seccomp 12
+grep -Fq "seccomp allowed service running" "$ROOT_DIR/build/qemu-seccomp.log"
+grep -Fq "seccomp denial call starting" "$ROOT_DIR/build/qemu-seccomp.log"
+grep -Fq "seccomp-denied" "$ROOT_DIR/build/qemu-seccomp.log"
+printf 'PASS seccomp: allowed service runs and denied syscall kills the service\n'

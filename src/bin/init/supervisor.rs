@@ -1,7 +1,7 @@
 use super::config::{Service, TimerConfig, SocketConfig};
 use super::process::{
     backoff_duration, exit_code, install_shutdown_handlers, should_restart, spawn,
-    spawn_with_listener, term_and_reap, wait_one, RunningService, SHUTDOWN_REQUESTED,
+    spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one, RunningService, SHUTDOWN_REQUESTED,
 };
 use super::socket::{
     close_socket, consume_stream_connection, create_socket, socket_has_event,
@@ -64,6 +64,13 @@ pub fn run_init() -> i32 {
     let mut timers = BTreeMap::<String, TimerState>::new();
     let mut sockets = BTreeMap::<String, SocketState>::new();
     let booted_at = Instant::now();
+
+    if services.iter().any(|service| service.isolation.pid) {
+        if let Err(error) = unshare_pid_namespace() {
+            eprintln!("HasardOS init: cannot create PID namespace: {error}");
+            return 1;
+        }
+    }
 
     for service in services {
         if let Some(timer) = &service.timer {

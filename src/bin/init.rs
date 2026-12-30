@@ -325,4 +325,44 @@ hostname = "invalid"
 
         assert!(error.contains("requires isolation.uts"));
     }
+
+    #[test]
+    fn loads_seccomp_configuration() {
+        let path = Path::new("/tmp/hasardos-seccomp-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "restricted"
+command = "/bin/service"
+
+[security]
+seccomp = true
+allow = ["getgroups"]
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        assert!(service.security.seccomp);
+        assert_eq!(service.security.allow, ["getgroups"]);
+    }
+
+    #[test]
+    fn seccomp_is_default_closed() {
+        let path = Path::new("/tmp/hasardos-seccomp-default.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "plain"
+command = "/bin/service"
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        assert!(!service.security.seccomp);
+        assert!(service.security.allow.is_empty());
+    }
 }

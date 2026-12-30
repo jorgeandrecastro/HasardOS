@@ -25,6 +25,8 @@ struct ServiceFile {
     limits: Option<LimitsDefinition>,
     #[serde(default)]
     isolation: Option<IsolationDefinition>,
+    #[serde(default)]
+    security: Option<SecurityDefinition>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -65,6 +67,14 @@ struct IsolationDefinition {
     net: bool,
     #[serde(default)]
     hostname: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct SecurityDefinition {
+    #[serde(default)]
+    seccomp: bool,
+    #[serde(default)]
+    allow: Vec<String>,
 }
 
 fn default_restart() -> String {
@@ -162,6 +172,12 @@ pub struct IsolationConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct SecurityConfig {
+    pub seccomp: bool,
+    pub allow: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Service {
     pub name: String,
     pub command: String,
@@ -172,6 +188,7 @@ pub struct Service {
     pub socket: Option<SocketConfig>,
     pub limits: Option<LimitsConfig>,
     pub isolation: IsolationConfig,
+    pub security: SecurityConfig,
 }
 
 pub fn parse_restart(value: &str) -> Result<RestartPolicy, String> {
@@ -303,6 +320,24 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         },
     };
 
+    let security = match file.security.as_ref() {
+        Some(security) => {
+            for name in &security.allow {
+                if name.trim().is_empty() {
+                    return Err(format!("{}: security.allow entries cannot be empty", path.display()));
+                }
+            }
+            SecurityConfig {
+                seccomp: security.seccomp,
+                allow: security.allow.clone(),
+            }
+        }
+        None => SecurityConfig {
+            seccomp: false,
+            allow: Vec::new(),
+        },
+    };
+
     Ok(Service {
         name: file.service.name,
         command: file.service.command,
@@ -314,6 +349,7 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         socket,
         limits,
         isolation,
+        security,
     })
 }
 

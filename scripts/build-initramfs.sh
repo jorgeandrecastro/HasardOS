@@ -159,6 +159,32 @@ net = true
 hostname = "hasardos-isolated"
 EOF
 ;;
+seccomp)
+cat > "$INITRAMFS/etc/hasardos/services/seccomp-ok.toml" <<'EOF'
+[service]
+name = "seccomp-ok"
+command = "/bin/service-test"
+args = ["--seccomp-ok"]
+restart = "never"
+backoff_ms = 100
+
+[security]
+seccomp = true
+allow = ["getgroups"]
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/seccomp-denied.toml" <<'EOF'
+[service]
+name = "seccomp-denied"
+command = "/bin/service-test"
+args = ["--seccomp-denial"]
+restart = "never"
+backoff_ms = 100
+
+[security]
+seccomp = true
+allow = []
+EOF
+;;
 invalid)
 cat > "$INITRAMFS/etc/hasardos/services/invalid.toml" <<'EOF'
 [service
