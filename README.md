@@ -105,5 +105,34 @@ If a policy restart is already pending, it satisfies the timer wake and no
 second instance is started. On exit with `never` or a successful exit with
 `on-failure`, a pending timer wake restarts once.
 
+## Unix socket wake
+
+A service can optionally receive a Unix stream listener from PID 1:
+
+```toml
+[service]
+name = "sensor"
+command = "/bin/sensor"
+restart = "never"
+
+[wake.socket]
+path = "/run/hasardos/sensor.sock"
+type = "stream"
+uid = 0
+gid = 0
+mode = "0660"
+backlog = 16
+fd = 3
+```
+
+PID 1 creates and listens on the socket, sets UID/GID and permissions, and
+passes the listener to the service at the configured descriptor. The service
+accepts connections itself. The first connection starts a stopped service;
+additional connections while it is running remain coalesced to one pending
+wake.
+
+If the service exits, a pending socket wake starts one instance. Restart policy
+backoff and socket wake are merged, so they never create simultaneous instances.
+
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.

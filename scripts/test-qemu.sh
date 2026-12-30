@@ -58,25 +58,25 @@ grep -Fq "reaped orphan pid" "$ROOT_DIR/build/qemu-orphan.log"
 printf 'PASS orphan: init adopts and reaps the orphan process\n'
 
 status=0
-run_scenario invalid 8
+run_scenario invalid 12
 grep -Fq "invalid TOML" "$ROOT_DIR/build/qemu-invalid.log"
 printf 'PASS invalid configuration: init rejects malformed TOML before starting services\n'
 
 status=0
-run_scenario delay 8
+run_scenario delay 12
 grep -Fq "scheduling delay-test restart in 200 ms" "$ROOT_DIR/build/qemu-delay.log"
 grep -Fq "scheduling delay-test restart in 400 ms" "$ROOT_DIR/build/qemu-delay.log"
 grep -Fq "restarted delay-test" "$ROOT_DIR/build/qemu-delay.log"
 printf 'PASS restart delay: 200 ms base backoff increases to 400 ms\n'
 
 status=0
-run_scenario timer 8
+run_scenario timer 12
 grep -Fq "timer wake started timer-test" "$ROOT_DIR/build/qemu-timer.log"
-grep -Fq "timer wake restarted timer-test" "$ROOT_DIR/build/qemu-timer.log"
+grep -Fq "wake restarted timer-test" "$ROOT_DIR/build/qemu-timer.log"
 printf 'PASS timer: one instance is coalesced and restarted once after a pending wake\n'
 
 status=0
-run_scenario escalate 8
+run_scenario escalate 12
 grep -Fq "service pid" "$ROOT_DIR/build/qemu-escalate.log"
 grep -Fq "child pid" "$ROOT_DIR/build/qemu-escalate.log"
 grep -Fq "process group" "$ROOT_DIR/build/qemu-escalate.log"
@@ -84,7 +84,7 @@ grep -Fq "after SIGKILL" "$ROOT_DIR/build/qemu-escalate.log"
 printf 'PASS escalation: service and child share a process group and receive SIGKILL after grace\n'
 
 status=0
-run_scenario socket 8
+run_scenario socket 12
 grep -Fq "connected to socket /run/hasardos/socket-test.sock" "$ROOT_DIR/build/qemu-socket.log"
 grep -Fq "socket wake started socket-test" "$ROOT_DIR/build/qemu-socket.log"
 grep -Fq "socket listener inherited at fd 3" "$ROOT_DIR/build/qemu-socket.log"

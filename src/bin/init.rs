@@ -549,6 +549,12 @@ fn run_init() -> i32 {
                             wake_pending: false,
                         },
                     );
+                    println!(
+                        "HasardOS init: socket listener {} opened for {} at fd {}",
+                        socket.path,
+                        service.name,
+                        listener_fd
+                    );
                 }
                 Err(error) => eprintln!("HasardOS init: cannot create socket wake {}: {}", service.name, error),
             }
