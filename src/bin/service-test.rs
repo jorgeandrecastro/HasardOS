@@ -139,6 +139,7 @@ fn main() {
     }
 
     if args.iter().any(|arg| arg == "--show-cgroup") {
+        thread::sleep(Duration::from_millis(100));
         if let Ok(cgroup) = std::fs::read_to_string("/proc/self/cgroup") {
             println!("HasardOS service-test: cgroup={}", cgroup.trim());
         }

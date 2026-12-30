@@ -134,7 +134,15 @@ fn apply_limits(path: &Path, limits: &LimitsConfig) -> Result<(), String> {
 
 pub fn place_in_cgroup(path: &Path, pid: i32) -> Result<(), String> {
     fs::write(path.join("cgroup.procs"), format!("{pid}\n"))
-        .map_err(|error| format!("cannot place pid {} in {}: {error}", pid, path.display()))
+        .map_err(|error| format!("cannot place pid {} in {}: {error}", pid, path.display()))?;
+    let members = fs::read_to_string(path.join("cgroup.procs"))
+        .unwrap_or_default();
+    if members.lines().any(|member| member == pid.to_string()) {
+        println!("HasardOS init: placed pid {} in {}", pid, path.display());
+        Ok(())
+    } else {
+        Err(format!("pid {} was not recorded in {}", pid, path.display()))
+    }
 }
 
 pub fn remove_cgroup(service: &Service) {

@@ -25,6 +25,7 @@ The 0.1 stage is intentionally narrow:
 - `src/bin/init/process.rs`: Linux process APIs, groups and backoff;
 - `src/bin/init/socket.rs`: Unix socket listener helpers;
 - `src/bin/init/supervisor.rs`: service state machine and event loop.
+- `src/bin/init/cgroup.rs`: cgroup v2 mount, limits and process placement.
 
 The init binary is statically linked with musl and has no external Rust
 dependencies. It contains no unsafe blocks at this stage.

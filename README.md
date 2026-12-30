@@ -134,5 +134,26 @@ wake.
 If the service exits, a pending socket wake starts one instance. Restart policy
 backoff and socket wake are merged, so they never create simultaneous instances.
 
+## Cgroup limits
+
+A service can declare cgroup v2 limits:
+
+```toml
+[service]
+name = "sensor"
+command = "/bin/sensor"
+restart = "never"
+
+[limits]
+memory_mb = 32
+pids = 8
+cpu_quota_us = 25000
+cpu_period_us = 100000
+```
+
+PID 1 mounts cgroup2, creates `/hasardos/<service>`, applies the declared
+values and moves the service PID into that group. Memory, process count and
+CPU quota are fail-closed: zero values and quota above the period are rejected.
+
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.
