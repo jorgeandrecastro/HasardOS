@@ -1,0 +1,70 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+if [ -n "${KERNEL:-}" ]; then
+    KERNEL_PATH=$KERNEL
+elif [ -f "$ROOT_DIR/kernel/bzImage" ]; then
+    KERNEL_PATH="$ROOT_DIR/kernel/bzImage"
+else
+    KERNEL_PATH=""
+    for candidate in /boot/vmlinuz-*; do
+        [ -f "$candidate" ] || continue
+        KERNEL_PATH=$candidate
+        break
+    done
+fi
+
+if [ -z "$KERNEL_PATH" ] || [ ! -f "$KERNEL_PATH" ]; then
+    printf 'Kernel not found. Set KERNEL=/path/to/bzImage.\n' >&2
+    exit 1
+fi
+
+run_scenario() {
+    scenario=$1
+    timeout_seconds=$2
+    log="$ROOT_DIR/build/qemu-$scenario.log"
+
+    HASARDOS_SCENARIO=$scenario "$ROOT_DIR/scripts/build-initramfs.sh" >/dev/null
+    timeout --signal=TERM "$timeout_seconds" qemu-system-x86_64 \
+        -machine q35 \
+        -m 128M \
+        -nographic \
+        -no-reboot \
+        -kernel "$KERNEL_PATH" \
+        -initrd "$ROOT_DIR/build/initramfs.cpio.gz" \
+        -append "console=ttyS0 rdinit=/init panic=-1" \
+        >"$log" 2>&1 || status=$?
+
+    status=${status:-0}
+    if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
+        printf 'QEMU scenario %s exited unexpectedly with status %s\n' "$scenario" "$status" >&2
+        tail -n 30 "$log" >&2
+        exit 1
+    fi
+}
+
+status=0
+run_scenario shutdown 8
+grep -Fq "HasardOS init: shutdown requested" "$ROOT_DIR/build/qemu-shutdown.log"
+grep -Fq "HasardOS init: shutdown complete" "$ROOT_DIR/build/qemu-shutdown.log"
+printf 'PASS shutdown: SIGTERM reaches PID 1 and reaps the service\n'
+
+status=0
+run_scenario orphan 8
+grep -Fq "spawned orphan pid" "$ROOT_DIR/build/qemu-orphan.log"
+grep -Fq "reaped orphan pid" "$ROOT_DIR/build/qemu-orphan.log"
+printf 'PASS orphan: init adopts and reaps the orphan process\n'
+
+status=0
+run_scenario invalid 8
+grep -Fq "invalid TOML" "$ROOT_DIR/build/qemu-invalid.log"
+printf 'PASS invalid configuration: init rejects malformed TOML before starting services\n'
+
+status=0
+run_scenario delay 8
+grep -Fq "scheduling delay-test restart in 200 ms" "$ROOT_DIR/build/qemu-delay.log"
+grep -Fq "scheduling delay-test restart in 400 ms" "$ROOT_DIR/build/qemu-delay.log"
+grep -Fq "restarted delay-test" "$ROOT_DIR/build/qemu-delay.log"
+printf 'PASS restart delay: 200 ms base backoff increases to 400 ms\n'

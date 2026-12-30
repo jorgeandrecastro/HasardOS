@@ -245,8 +245,24 @@ fn term_and_reap(running: &mut BTreeMap<i32, RunningService>) {
             let _ = kill(*pid, 9);
         }
     }
-    while let Some((pid, _status)) = wait_one() {
-        running.remove(&pid);
+    let kill_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < kill_deadline && !running.is_empty() {
+        while let Some((pid, status)) = wait_one() {
+            if let Some(entry) = running.remove(&pid) {
+                println!(
+                    "HasardOS init: reaped {} (pid {}) after SIGKILL with status {}",
+                    entry.service.name,
+                    pid,
+                    exit_code(status)
+                );
+            }
+        }
+        if !running.is_empty() {
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+    for pid in running.keys() {
+        eprintln!("HasardOS init: unable to reap pid {} during shutdown", pid);
     }
     running.clear();
 }
@@ -295,11 +311,22 @@ fn run_init() -> i32 {
                 );
                 if should_restart(entry.service.restart, status) {
                     entry.restart_count += 1;
-                    entry.retry_at =
-                        Some(Instant::now() + backoff_duration(entry.restart_count - 1, entry.service.backoff_ms));
+                    let delay = backoff_duration(entry.restart_count - 1, entry.service.backoff_ms);
+                    println!(
+                        "HasardOS init: scheduling {} restart in {} ms",
+                        entry.service.name,
+                        delay.as_millis()
+                    );
+                    entry.retry_at = Some(Instant::now() + delay);
                     entry.pid = 0;
                     retry_queue.push(entry);
                 }
+            } else {
+                println!(
+                    "HasardOS init: reaped orphan pid {} with status {}",
+                    pid,
+                    exit_code(status)
+                );
             }
         }
 
@@ -389,5 +416,22 @@ backoff_ms = 250
         assert_eq!(service.args, ["--rate", "10"]);
         assert_eq!(service.restart, RestartPolicy::OnFailure);
         assert_eq!(service.backoff_ms, 250);
+    }
+
+    #[test]
+    fn rejects_invalid_service_configuration() {
+        let path = Path::new("/tmp/hasardos-invalid-service.toml");
+        fs::write(path, "[service\nname = \"broken\"\n").unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+
+        assert!(error.contains("invalid TOML"));
+    }
+
+    #[test]
+    fn fail_closed_restart_policy_for_failed_process() {
+        assert!(should_restart(RestartPolicy::OnFailure, 42 << 8));
+        assert!(!should_restart(RestartPolicy::Never, 42 << 8));
+        assert!(should_restart(RestartPolicy::Always, 0));
     }
 }

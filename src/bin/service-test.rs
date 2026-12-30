@@ -1,9 +1,62 @@
 use std::thread;
 use std::time::Duration;
 
+extern "C" {
+    fn fork() -> i32;
+    fn execve(path: *const i8, argv: *const *const i8, envp: *const *const i8) -> i32;
+    fn getppid() -> i32;
+    fn kill(pid: i32, signal: i32) -> i32;
+    fn _exit(status: i32) -> !;
+}
+
 fn main() {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     println!("HasardOS service-test: pid {}, args={args:?}", std::process::id());
+
+    if args.iter().any(|arg| arg == "--orphan-child") {
+        thread::sleep(Duration::from_millis(500));
+        println!("HasardOS service-test: orphan child exiting");
+        return;
+    }
+
+    if args.iter().any(|arg| arg == "--spawn-orphan") {
+        let child_argv = [
+            b"/bin/service-test\0".as_ptr().cast::<i8>(),
+            b"--orphan-child\0".as_ptr().cast::<i8>(),
+            std::ptr::null(),
+        ];
+        // SAFETY: fork is called before any Rust child state is needed. The
+        // child uses execve immediately and _exit if execve fails.
+        let pid = unsafe { fork() };
+        if pid == 0 {
+            unsafe {
+                let _ = execve(
+                    b"/bin/service-test\0".as_ptr().cast::<i8>(),
+                    child_argv.as_ptr(),
+                    [std::ptr::null()].as_ptr(),
+                );
+                _exit(127);
+            }
+        }
+        if pid > 0 {
+            println!("HasardOS service-test: spawned orphan pid {}", pid);
+        }
+        return;
+    }
+
+    if args.iter().any(|arg| arg == "--signal-parent-term") {
+        thread::sleep(Duration::from_millis(300));
+        // SAFETY: getppid and kill only return kernel process identifiers;
+        // no Rust memory is mutated through these calls.
+        unsafe {
+            let parent = getppid();
+            println!("HasardOS service-test: signaling PID 1 parent pid {}", parent);
+            let _ = kill(parent, 15);
+        }
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
 
     if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms") {
         if let Some(duration) = args.get(position + 1).and_then(|value| value.parse::<u64>().ok()) {

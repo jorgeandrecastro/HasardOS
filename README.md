@@ -42,7 +42,12 @@ Stop QEMU with `Ctrl+A`, then `X`.
 
 ```sh
 ./scripts/test-initramfs.sh
+./scripts/test-qemu.sh
 ```
+
+`test-qemu.sh` boots separate initramfs variants and asserts PID 1 shutdown,
+orphan reaping, invalid TOML rejection and restart backoff. Set `KERNEL` to
+override the kernel selected by the script.
 
 ## Service format
 

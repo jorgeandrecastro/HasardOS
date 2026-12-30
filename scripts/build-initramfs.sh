@@ -5,6 +5,7 @@ ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 TARGET=x86_64-unknown-linux-musl
 INITRAMFS="$ROOT_DIR/build/initramfs"
 OUTPUT="$ROOT_DIR/build/initramfs.cpio.gz"
+SCENARIO=${HASARDOS_SCENARIO:-default}
 
 cargo build \
     --manifest-path "$ROOT_DIR/Cargo.toml" \
@@ -18,9 +19,12 @@ cp "$ROOT_DIR/target/$TARGET/release/init" "$INITRAMFS/init"
 chmod 0755 "$INITRAMFS/init"
 
 mkdir -p "$INITRAMFS/bin" "$INITRAMFS/etc/hasardos/services"
+rm -f "$INITRAMFS/etc/hasardos/services/"*.toml
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
 chmod 0755 "$INITRAMFS/bin/service-test"
 
+case "$SCENARIO" in
+default)
 cat > "$INITRAMFS/etc/hasardos/services/test.toml" <<'EOF'
 [service]
 name = "service-test"
@@ -29,7 +33,6 @@ args = ["hello", "hasardos"]
 restart = "always"
 backoff_ms = 250
 EOF
-
 cat > "$INITRAMFS/etc/hasardos/services/crash-test.toml" <<'EOF'
 [service]
 name = "crash-test"
@@ -38,6 +41,48 @@ args = ["--exit-after-ms", "500"]
 restart = "on-failure"
 backoff_ms = 250
 EOF
+;;
+shutdown)
+cat > "$INITRAMFS/etc/hasardos/services/shutdown-test.toml" <<'EOF'
+[service]
+name = "shutdown-test"
+command = "/bin/service-test"
+args = ["--signal-parent-term"]
+restart = "never"
+backoff_ms = 250
+EOF
+;;
+orphan)
+cat > "$INITRAMFS/etc/hasardos/services/orphan-test.toml" <<'EOF'
+[service]
+name = "orphan-test"
+command = "/bin/service-test"
+args = ["--spawn-orphan"]
+restart = "never"
+backoff_ms = 250
+EOF
+;;
+delay)
+cat > "$INITRAMFS/etc/hasardos/services/delay-test.toml" <<'EOF'
+[service]
+name = "delay-test"
+command = "/bin/service-test"
+args = ["--exit-after-ms", "100"]
+restart = "on-failure"
+backoff_ms = 200
+EOF
+;;
+invalid)
+cat > "$INITRAMFS/etc/hasardos/services/invalid.toml" <<'EOF'
+[service
+name = "broken"
+EOF
+;;
+*)
+printf 'Unknown HASARDOS_SCENARIO: %s\n' "$SCENARIO" >&2
+exit 1
+;;
+esac
 
 cd "$INITRAMFS"
 find . -print0 \
