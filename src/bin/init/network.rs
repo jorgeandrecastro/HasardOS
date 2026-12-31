@@ -45,7 +45,7 @@ pub fn apply_network(config: &NetworkConfig) -> Result<(), String> {
     busybox(&["ip", "link", "set", interface, "up"])?;
     match config.mode.as_str() {
         "dhcp" => {
-            busybox(&["udhcpc", "-b", "-f", "-i", interface])?;
+            busybox(&["timeout", "5", "udhcpc", "-n", "-q", "-i", interface])?;
         }
         "static" => {
             let ipv4 = config

@@ -130,6 +130,33 @@ Supported restart policies:
 The restart delay doubles after repeated failures and is capped at 30 seconds.
 Timer and socket wake events do not count as restart attempts.
 
+## Network provisioning
+
+Static IPv4:
+
+```toml
+[network]
+mode = "static"
+interface = "eth0"
+ipv4 = "10.42.0.10"
+prefix = 24
+gateway = "10.42.0.1"
+dns = ["1.1.1.1"]
+```
+
+DHCP:
+
+```toml
+[network]
+mode = "dhcp"
+interface = "eth0"
+dns = ["10.0.2.3"]
+```
+
+IP configuration and DHCP are handled through BusyBox. A deny-default iptables
+policy is applied after address configuration. Static and DHCP address formats
+are validated before PID 1 applies network state.
+
 ## Wakes
 
 Periodic timer:
