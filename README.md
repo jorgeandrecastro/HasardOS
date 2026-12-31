@@ -57,6 +57,12 @@ Stop QEMU with `Ctrl+A`, then `X`.
 ./scripts/test-qemu.sh
 ```
 
+For a complete local release gate:
+
+```sh
+./scripts/release-check.sh
+```
+
 `test-qemu.sh` boots separate initramfs variants and asserts PID 1 shutdown,
 orphan reaping, invalid TOML rejection and restart backoff. Set `KERNEL` to
 override the kernel selected by the script.

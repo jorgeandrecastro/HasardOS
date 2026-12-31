@@ -1,7 +1,7 @@
+use std::ffi::c_char;
+use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::Duration;
-use std::os::unix::net::UnixStream;
-use std::ffi::c_char;
 
 unsafe extern "C" {
     fn fork() -> i32;
@@ -18,7 +18,10 @@ unsafe extern "C" {
 
 fn main() {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    println!("HasardOS service-test: pid {}, args={args:?}", std::process::id());
+    println!(
+        "HasardOS service-test: pid {}, args={args:?}",
+        std::process::id()
+    );
 
     if args.iter().any(|arg| arg == "--orphan-child") {
         thread::sleep(Duration::from_millis(500));
@@ -57,7 +60,10 @@ fn main() {
         // no Rust memory is mutated through these calls.
         unsafe {
             let parent = getppid();
-            println!("HasardOS service-test: signaling PID 1 parent pid {}", parent);
+            println!(
+                "HasardOS service-test: signaling PID 1 parent pid {}",
+                parent
+            );
             let _ = kill(parent, 15);
         }
         loop {
@@ -96,7 +102,10 @@ fn main() {
                     getpgrp()
                 );
                 let parent = getppid();
-                println!("HasardOS service-test: signaling PID 1 parent pid {}", parent);
+                println!(
+                    "HasardOS service-test: signaling PID 1 parent pid {}",
+                    parent
+                );
                 let _ = kill(parent, 15);
             }
         }
@@ -147,7 +156,10 @@ fn main() {
             println!("HasardOS service-test: cgroup={}", cgroup.trim());
         }
         for (name, path) in [
-            ("memory.max", "/sys/fs/cgroup/hasardos/cgroup-test/memory.max"),
+            (
+                "memory.max",
+                "/sys/fs/cgroup/hasardos/cgroup-test/memory.max",
+            ),
             ("pids.max", "/sys/fs/cgroup/hasardos/cgroup-test/pids.max"),
             ("cpu.max", "/sys/fs/cgroup/hasardos/cgroup-test/cpu.max"),
         ] {
@@ -163,7 +175,10 @@ fn main() {
         // SAFETY: hostname points to writable 65-byte storage.
         let hostname_result = unsafe { gethostname(hostname.as_mut_ptr(), hostname.len()) };
         if hostname_result == 0 {
-            let end = hostname.iter().position(|character| *character == 0).unwrap_or(hostname.len());
+            let end = hostname
+                .iter()
+                .position(|character| *character == 0)
+                .unwrap_or(hostname.len());
             let hostname_bytes = hostname[..end]
                 .iter()
                 .map(|character| *character as u8)
@@ -237,7 +252,9 @@ fn main() {
                 }
                 thread::sleep(target.duration_since(now));
             }
-            let late = std::time::Instant::now().saturating_duration_since(target).as_micros();
+            let late = std::time::Instant::now()
+                .saturating_duration_since(target)
+                .as_micros();
             max_us = max_us.max(late);
             total_us += late;
         }
@@ -252,7 +269,10 @@ fn main() {
     }
 
     if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms") {
-        if let Some(duration) = args.get(position + 1).and_then(|value| value.parse::<u64>().ok()) {
+        if let Some(duration) = args
+            .get(position + 1)
+            .and_then(|value| value.parse::<u64>().ok())
+        {
             thread::sleep(Duration::from_millis(duration));
             eprintln!("HasardOS service-test: intentional exit after {duration} ms");
             std::process::exit(42);

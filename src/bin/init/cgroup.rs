@@ -1,7 +1,7 @@
 use super::config::{LimitsConfig, Service};
+use std::ffi::c_char;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::ffi::c_char;
 
 unsafe extern "C" {
     fn mount(
@@ -40,8 +40,7 @@ pub fn mount_cgroup2() -> Result<(), String> {
         .map_err(|error| format!("cannot create {}: {error}", CGROUP_ROOT))?;
     fs::create_dir_all(HASARDOS_ROOT)
         .map_err(|error| format!("cannot create {}: {error}", HASARDOS_ROOT))?;
-    fs::create_dir_all("/proc")
-        .map_err(|error| format!("cannot create /proc: {error}"))?;
+    fs::create_dir_all("/proc").map_err(|error| format!("cannot create /proc: {error}"))?;
 
     // SAFETY: procfs is mounted for PID 1 and remains valid for /proc/self/cgroup.
     let proc_mounted = unsafe {
@@ -79,8 +78,8 @@ pub fn mount_cgroup2() -> Result<(), String> {
     fs::create_dir_all(HASARDOS_ROOT)
         .map_err(|error| format!("cannot create {}: {error}", HASARDOS_ROOT))?;
 
-    let controllers = fs::read_to_string(format!("{CGROUP_ROOT}/cgroup.controllers"))
-        .unwrap_or_default();
+    let controllers =
+        fs::read_to_string(format!("{CGROUP_ROOT}/cgroup.controllers")).unwrap_or_default();
     let mut controllers = controllers
         .split_whitespace()
         .filter(|controller| matches!(*controller, "cpu" | "memory" | "pids"))
@@ -114,8 +113,11 @@ pub fn create_cgroup(service: &Service) -> Result<PathBuf, String> {
 
 fn apply_limits(path: &Path, limits: &LimitsConfig) -> Result<(), String> {
     if let Some(memory_mb) = limits.memory_mb {
-        fs::write(path.join("memory.max"), format!("{}\n", memory_mb.saturating_mul(1024 * 1024)))
-            .map_err(|error| format!("cannot set memory.max: {error}"))?;
+        fs::write(
+            path.join("memory.max"),
+            format!("{}\n", memory_mb.saturating_mul(1024 * 1024)),
+        )
+        .map_err(|error| format!("cannot set memory.max: {error}"))?;
     }
     if let Some(pids) = limits.pids {
         fs::write(path.join("pids.max"), format!("{pids}\n"))
@@ -136,13 +138,16 @@ fn apply_limits(path: &Path, limits: &LimitsConfig) -> Result<(), String> {
 pub fn place_in_cgroup(path: &Path, pid: i32) -> Result<(), String> {
     fs::write(path.join("cgroup.procs"), format!("{pid}\n"))
         .map_err(|error| format!("cannot place pid {} in {}: {error}", pid, path.display()))?;
-    let members = fs::read_to_string(path.join("cgroup.procs"))
-        .unwrap_or_default();
+    let members = fs::read_to_string(path.join("cgroup.procs")).unwrap_or_default();
     if members.lines().any(|member| member == pid.to_string()) {
         println!("HasardOS init: placed pid {} in {}", pid, path.display());
         Ok(())
     } else {
-        Err(format!("pid {} was not recorded in {}", pid, path.display()))
+        Err(format!(
+            "pid {} was not recorded in {}",
+            pid,
+            path.display()
+        ))
     }
 }
 

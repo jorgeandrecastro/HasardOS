@@ -1,6 +1,6 @@
 use super::config::{RestartPolicy, Service};
 use std::collections::BTreeMap;
-use std::ffi::{c_char, CString};
+use std::ffi::{CString, c_char};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -194,21 +194,85 @@ fn apply_seccomp(service: &Service) -> Result<(), String> {
     }
 
     let mut allowed = vec![
-        "read", "write", "close", "fstat", "mmap", "mprotect", "munmap", "brk",
-        "madvise", "mincore", "getitimer", "setitimer",
-        "rt_sigaction", "rt_sigprocmask", "rt_sigreturn", "ioctl", "pread64", "pwrite64",
+        "read",
+        "write",
+        "close",
+        "fstat",
+        "mmap",
+        "mprotect",
+        "munmap",
+        "brk",
+        "madvise",
+        "mincore",
+        "getitimer",
+        "setitimer",
+        "rt_sigaction",
+        "rt_sigprocmask",
+        "rt_sigreturn",
+        "ioctl",
+        "pread64",
+        "pwrite64",
         "sigaltstack",
-        "readv", "writev", "access", "pipe", "poll", "lseek", "nanosleep",
-        "getpid", "getppid", "gettid", "getuid", "geteuid", "getgid", "getegid",
-        "socket", "connect", "accept", "sendto", "recvfrom", "bind",
-        "listen", "execve", "exit", "exit_group", "wait4", "fcntl", "readlink",
-        "kill", "getpgrp", "getpgid", "statfs", "statx",
-        "uname", "getcwd", "unlink", "umask", "getrlimit", "gettimeofday",
-        "prctl", "arch_prctl", "prlimit64", "set_tid_address",
-        "futex", "clock_nanosleep", "clock_gettime", "epoll_wait", "epoll_ctl",
-        "clock_getres", "tgkill", "membarrier", "clone3", "close_range",
-        "openat", "newfstatat", "readlinkat", "set_robust_list", "getrandom",
-        "rseq", "sched_yield", "sched_getaffinity",
+        "readv",
+        "writev",
+        "access",
+        "pipe",
+        "poll",
+        "lseek",
+        "nanosleep",
+        "getpid",
+        "getppid",
+        "gettid",
+        "getuid",
+        "geteuid",
+        "getgid",
+        "getegid",
+        "socket",
+        "connect",
+        "accept",
+        "sendto",
+        "recvfrom",
+        "bind",
+        "listen",
+        "execve",
+        "exit",
+        "exit_group",
+        "wait4",
+        "fcntl",
+        "readlink",
+        "kill",
+        "getpgrp",
+        "getpgid",
+        "statfs",
+        "statx",
+        "uname",
+        "getcwd",
+        "unlink",
+        "umask",
+        "getrlimit",
+        "gettimeofday",
+        "prctl",
+        "arch_prctl",
+        "prlimit64",
+        "set_tid_address",
+        "futex",
+        "clock_nanosleep",
+        "clock_gettime",
+        "epoll_wait",
+        "epoll_ctl",
+        "clock_getres",
+        "tgkill",
+        "membarrier",
+        "clone3",
+        "close_range",
+        "openat",
+        "newfstatat",
+        "readlinkat",
+        "set_robust_list",
+        "getrandom",
+        "rseq",
+        "sched_yield",
+        "sched_getaffinity",
     ]
     .into_iter()
     .map(str::to_string)
@@ -276,8 +340,7 @@ fn apply_seccomp(service: &Service) -> Result<(), String> {
 
     // SAFETY: prctl with PR_SET_NO_NEW_PRIVS requires no privilege and only
     // integer arguments.
-    let no_new_privs =
-        unsafe { prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
+    let no_new_privs = unsafe { prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
     if no_new_privs < 0 {
         return Err(format!(
             "prctl(PR_SET_NO_NEW_PRIVS) failed for {} ({})",
@@ -291,11 +354,7 @@ fn apply_seccomp(service: &Service) -> Result<(), String> {
         filter: filters.as_ptr(),
     };
     // SAFETY: program references a live filter array for the seccomp syscall.
-    let installed = seccomp_syscall(
-        SECCOMP_SET_MODE_FILTER,
-        SECCOMP_FILTER_FLAG_LOG,
-        &program,
-    );
+    let installed = seccomp_syscall(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_LOG, &program);
     if installed < 0 {
         return Err(format!(
             "seccomp() failed for {} ({})",
@@ -334,7 +393,11 @@ fn apply_isolation(service: &Service) -> Result<(), String> {
         // SAFETY: unshare accepts only the flag bitmask and returns a status.
         let result = unsafe { unshare(flags) };
         if result < 0 {
-            return Err(format!("unshare() failed for {} (errno {})", service.name, std::io::Error::last_os_error()));
+            return Err(format!(
+                "unshare() failed for {} (errno {})",
+                service.name,
+                std::io::Error::last_os_error()
+            ));
         }
     }
 
@@ -363,7 +426,11 @@ fn apply_isolation(service: &Service) -> Result<(), String> {
         // SAFETY: hostname is a valid bounded C string for sethostname.
         let result = unsafe { sethostname(hostname.as_ptr(), hostname.as_bytes().len()) };
         if result < 0 {
-            return Err(format!("sethostname() failed for {} ({})", service.name, std::io::Error::last_os_error()));
+            return Err(format!(
+                "sethostname() failed for {} ({})",
+                service.name,
+                std::io::Error::last_os_error()
+            ));
         }
     }
     Ok(())
@@ -400,12 +467,22 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
             let _ = setpgid(0, 0);
         }
         if let Err(error) = apply_isolation(service) {
-            eprintln!("HasardOS init: cannot apply isolation for {}: {}", service.name, error);
-            unsafe { _exit(126); }
+            eprintln!(
+                "HasardOS init: cannot apply isolation for {}: {}",
+                service.name, error
+            );
+            unsafe {
+                _exit(126);
+            }
         }
         if let Err(error) = apply_seccomp(service) {
-            eprintln!("HasardOS init: cannot apply seccomp for {}: {}", service.name, error);
-            unsafe { _exit(126); }
+            eprintln!(
+                "HasardOS init: cannot apply seccomp for {}: {}",
+                service.name, error
+            );
+            unsafe {
+                _exit(126);
+            }
         }
         unsafe {
             if let Some((listener_fd, target_fd)) = listener {
@@ -436,7 +513,10 @@ pub fn unshare_pid_namespace() -> Result<(), String> {
     // subsequently forked children; PID 1 remains in the initial namespace.
     let result = unsafe { unshare(CLONE_NEWPID) };
     if result < 0 {
-        Err(format!("unshare(CLONE_NEWPID) failed: {}", std::io::Error::last_os_error()))
+        Err(format!(
+            "unshare(CLONE_NEWPID) failed: {}",
+            std::io::Error::last_os_error()
+        ))
     } else {
         Ok(())
     }
@@ -446,11 +526,7 @@ pub fn wait_one() -> Option<(i32, i32)> {
     let mut status = 0;
     // SAFETY: status points to valid writable memory for waitpid.
     let pid = unsafe { waitpid(-1, &mut status, WNOHANG) };
-    if pid <= 0 {
-        None
-    } else {
-        Some((pid, status))
-    }
+    if pid <= 0 { None } else { Some((pid, status)) }
 }
 
 pub fn exit_code(status: i32) -> i32 {

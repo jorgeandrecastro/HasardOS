@@ -22,16 +22,15 @@ fn load_state(root: &Path) -> Result<BootState, String> {
     let path = root.join("boot/hasardos.bootstate");
     let text = fs::read_to_string(&path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    toml::from_str(&text)
-        .map_err(|error| format!("invalid boot state {}: {error}", path.display()))
+    toml::from_str(&text).map_err(|error| format!("invalid boot state {}: {error}", path.display()))
 }
 
 fn save_state(root: &Path, state: &BootState) -> Result<(), String> {
     let path = root.join("boot/hasardos.bootstate");
     fs::create_dir_all(path.parent().unwrap())
         .map_err(|error| format!("cannot create boot directory: {error}"))?;
-    let text = toml::to_string(state)
-        .map_err(|error| format!("cannot encode boot state: {error}"))?;
+    let text =
+        toml::to_string(state).map_err(|error| format!("cannot encode boot state: {error}"))?;
     let temporary = root.join("boot/hasardos.bootstate.tmp");
     fs::write(&temporary, text)
         .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;

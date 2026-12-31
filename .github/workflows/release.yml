@@ -1,0 +1,25 @@
+name: HasardOS release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup target add --toolchain 1.97.0 x86_64-unknown-linux-musl
+          rustup target add --toolchain 1.97.0 aarch64-unknown-linux-musl
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cpio qemu-system-x86 qemu-system-arm \
+            gcc-aarch64-linux-gnu flex bison libelf-dev grub-pc-bin \
+            libssl-dev zstd
+      - name: Release check
+        run: ./scripts/release-check.sh

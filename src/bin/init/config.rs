@@ -203,20 +203,26 @@ pub fn parse_restart(value: &str) -> Result<RestartPolicy, String> {
 pub fn load_service(path: &Path) -> Result<Service, String> {
     let text = fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let file: ServiceFile =
-        toml::from_str(&text).map_err(|error| format!("invalid TOML {}: {error}", path.display()))?;
+    let file: ServiceFile = toml::from_str(&text)
+        .map_err(|error| format!("invalid TOML {}: {error}", path.display()))?;
 
     if file.service.name.trim().is_empty() {
         return Err(format!("{}: service.name cannot be empty", path.display()));
     }
     if file.service.command.trim().is_empty() {
-        return Err(format!("{}: service.command cannot be empty", path.display()));
+        return Err(format!(
+            "{}: service.command cannot be empty",
+            path.display()
+        ));
     }
 
     let timer = match file.wake.as_ref().and_then(|wake| wake.timer.as_ref()) {
         Some(timer) => {
             if timer.interval_ms == 0 {
-                return Err(format!("{}: wake.timer.interval_ms must be greater than zero", path.display()));
+                return Err(format!(
+                    "{}: wake.timer.interval_ms must be greater than zero",
+                    path.display()
+                ));
             }
             Some(TimerConfig {
                 initial_ms: timer.initial_ms.unwrap_or(timer.interval_ms),
@@ -230,10 +236,16 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
     let socket = match file.wake.as_ref().and_then(|wake| wake.socket.as_ref()) {
         Some(socket) => {
             if timer.is_some() {
-                return Err(format!("{}: timer and socket wake sources cannot be combined", path.display()));
+                return Err(format!(
+                    "{}: timer and socket wake sources cannot be combined",
+                    path.display()
+                ));
             }
             if socket.path.is_empty() || socket.path.as_bytes().len() >= 108 {
-                return Err(format!("{}: wake.socket.path must contain 1 to 107 bytes", path.display()));
+                return Err(format!(
+                    "{}: wake.socket.path must contain 1 to 107 bytes",
+                    path.display()
+                ));
             }
             let stream = match socket.kind.to_ascii_lowercase().as_str() {
                 "stream" => true,
@@ -241,10 +253,16 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                 kind => return Err(format!("{}: unknown socket type: {}", path.display(), kind)),
             };
             if !(1..=4096).contains(&socket.backlog) {
-                return Err(format!("{}: wake.socket.backlog must be between 1 and 4096", path.display()));
+                return Err(format!(
+                    "{}: wake.socket.backlog must be between 1 and 4096",
+                    path.display()
+                ));
             }
             if socket.fd < 3 {
-                return Err(format!("{}: wake.socket.fd must be at least 3", path.display()));
+                return Err(format!(
+                    "{}: wake.socket.fd must be at least 3",
+                    path.display()
+                ));
             }
             let mode = u32::from_str_radix(socket.mode.trim_start_matches("0o"), 8)
                 .map_err(|_| format!("{}: wake.socket.mode must be octal", path.display()))?;
@@ -264,21 +282,36 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
     let limits = match file.limits.as_ref() {
         Some(limits) => {
             if limits.memory_mb == Some(0) {
-                return Err(format!("{}: limits.memory_mb must be greater than zero", path.display()));
+                return Err(format!(
+                    "{}: limits.memory_mb must be greater than zero",
+                    path.display()
+                ));
             }
             if limits.pids == Some(0) {
-                return Err(format!("{}: limits.pids must be greater than zero", path.display()));
+                return Err(format!(
+                    "{}: limits.pids must be greater than zero",
+                    path.display()
+                ));
             }
             if limits.cpu_quota_us == Some(0) {
-                return Err(format!("{}: limits.cpu_quota_us must be greater than zero", path.display()));
+                return Err(format!(
+                    "{}: limits.cpu_quota_us must be greater than zero",
+                    path.display()
+                ));
             }
             let period = limits.cpu_period_us.unwrap_or(100_000);
             if !(1_000..=1_000_000).contains(&period) {
-                return Err(format!("{}: limits.cpu_period_us must be between 1000 and 1000000", path.display()));
+                return Err(format!(
+                    "{}: limits.cpu_period_us must be between 1000 and 1000000",
+                    path.display()
+                ));
             }
             if let Some(quota) = limits.cpu_quota_us {
                 if quota > period {
-                    return Err(format!("{}: limits.cpu_quota_us cannot exceed cpu_period_us", path.display()));
+                    return Err(format!(
+                        "{}: limits.cpu_quota_us cannot exceed cpu_period_us",
+                        path.display()
+                    ));
                 }
             }
             Some(LimitsConfig {
@@ -295,10 +328,16 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         Some(isolation) => {
             if let Some(hostname) = &isolation.hostname {
                 if !isolation.uts {
-                    return Err(format!("{}: isolation.hostname requires isolation.uts = true", path.display()));
+                    return Err(format!(
+                        "{}: isolation.hostname requires isolation.uts = true",
+                        path.display()
+                    ));
                 }
                 if hostname.is_empty() || hostname.len() > 64 {
-                    return Err(format!("{}: isolation.hostname must contain 1 to 64 bytes", path.display()));
+                    return Err(format!(
+                        "{}: isolation.hostname must contain 1 to 64 bytes",
+                        path.display()
+                    ));
                 }
             }
             IsolationConfig {
@@ -324,7 +363,10 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         Some(security) => {
             for name in &security.allow {
                 if name.trim().is_empty() {
-                    return Err(format!("{}: security.allow entries cannot be empty", path.display()));
+                    return Err(format!(
+                        "{}: security.allow entries cannot be empty",
+                        path.display()
+                    ));
                 }
             }
             SecurityConfig {

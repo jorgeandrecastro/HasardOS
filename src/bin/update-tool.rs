@@ -86,8 +86,8 @@ fn read_hex_file(path: &Path, expected: usize) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?
         .trim()
         .to_string();
-    let bytes = hex::decode(text)
-        .map_err(|error| format!("invalid hex in {}: {error}", path.display()))?;
+    let bytes =
+        hex::decode(text).map_err(|error| format!("invalid hex in {}: {error}", path.display()))?;
     if bytes.len() != expected {
         return Err(format!(
             "{} must contain {} bytes, got {}",
@@ -114,8 +114,8 @@ fn keygen(private_path: &Path, public_path: &Path) -> Result<(), String> {
 }
 
 fn sha256(path: &Path) -> Result<String, String> {
-    let data = fs::read(path)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let data =
+        fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     Ok(hex::encode(Sha256::digest(data)))
 }
 
@@ -157,7 +157,11 @@ fn sign(bundle: &Path, private_path: &Path) -> Result<(), String> {
     let signature = signing_key.sign(&manifest_bytes);
     fs::write(bundle.join("update.sig"), signature.to_bytes())
         .map_err(|error| format!("cannot write update.sig: {error}"))?;
-    println!("Signed {} update in {}", _manifest.update.arch, bundle.display());
+    println!(
+        "Signed {} update in {}",
+        _manifest.update.arch,
+        bundle.display()
+    );
     Ok(())
 }
 
@@ -169,9 +173,8 @@ fn verify(bundle: &Path, public_path: &Path) -> Result<(), String> {
     let verifying_key = VerifyingKey::from_bytes(&public_array)
         .map_err(|error| format!("invalid public key: {error}"))?;
 
-    let signature_bytes =
-        fs::read(bundle.join("update.sig"))
-            .map_err(|error| format!("cannot read update.sig: {error}"))?;
+    let signature_bytes = fs::read(bundle.join("update.sig"))
+        .map_err(|error| format!("cannot read update.sig: {error}"))?;
     if signature_bytes.len() != 64 {
         return Err(format!(
             "update.sig must contain 64 bytes, got {}",
@@ -197,18 +200,14 @@ fn verify(bundle: &Path, public_path: &Path) -> Result<(), String> {
         if actual != expected.to_ascii_lowercase() {
             return Err(format!(
                 "SHA-256 mismatch for {}: expected {}, got {}",
-                name,
-                expected,
-                actual
+                name, expected, actual
             ));
         }
     }
 
     println!(
         "Verified update {} r{} for {}",
-        manifest.update.version,
-        manifest.update.release,
-        manifest.update.arch
+        manifest.update.version, manifest.update.release, manifest.update.arch
     );
     Ok(())
 }
@@ -233,8 +232,8 @@ fn save_bootstate(root: &Path, state: &BootState) -> Result<(), String> {
     let path = bootstate_path(root);
     fs::create_dir_all(path.parent().unwrap())
         .map_err(|error| format!("cannot create boot state directory: {error}"))?;
-    let text = toml::to_string(state)
-        .map_err(|error| format!("cannot encode boot state: {error}"))?;
+    let text =
+        toml::to_string(state).map_err(|error| format!("cannot encode boot state: {error}"))?;
     let temporary = path.with_extension("bootstate.tmp");
     fs::write(&temporary, text)
         .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;

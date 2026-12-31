@@ -1,3 +1,5 @@
+#[path = "init/cgroup.rs"]
+mod cgroup;
 #[path = "init/config.rs"]
 mod config;
 #[path = "init/process.rs"]
@@ -6,8 +8,6 @@ mod process;
 mod socket;
 #[path = "init/supervisor.rs"]
 mod supervisor;
-#[path = "init/cgroup.rs"]
-mod cgroup;
 
 #[cfg(test)]
 fn init_message() -> &'static str {
@@ -21,9 +21,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use config::{
-        load_service, parse_restart, RestartPolicy,
-    };
+    use config::{RestartPolicy, load_service, parse_restart};
     use process::{backoff_duration, should_restart};
     use std::fs;
     use std::path::Path;
@@ -37,7 +35,10 @@ mod tests {
     #[test]
     fn parses_restart_policies() {
         assert_eq!(parse_restart("always").unwrap(), RestartPolicy::Always);
-        assert_eq!(parse_restart("on-failure").unwrap(), RestartPolicy::OnFailure);
+        assert_eq!(
+            parse_restart("on-failure").unwrap(),
+            RestartPolicy::OnFailure
+        );
         assert_eq!(parse_restart("never").unwrap(), RestartPolicy::Never);
         assert!(parse_restart("sometimes").is_err());
     }

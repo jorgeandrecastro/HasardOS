@@ -1,19 +1,15 @@
-use super::config::{Service, TimerConfig, SocketConfig};
+use super::cgroup::{create_cgroup, mount_cgroup2, place_in_cgroup, remove_cgroup};
+use super::config::{Service, SocketConfig, TimerConfig};
 use super::process::{
-    backoff_duration, exit_code, install_shutdown_handlers, should_restart, spawn,
-    spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one, RunningService, SHUTDOWN_REQUESTED,
+    RunningService, SHUTDOWN_REQUESTED, backoff_duration, exit_code, install_shutdown_handlers,
+    should_restart, spawn, spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one,
 };
-use super::socket::{
-    close_socket, consume_stream_connection, create_socket, socket_has_event,
-};
-use super::cgroup::{
-    create_cgroup, mount_cgroup2, place_in_cgroup, remove_cgroup,
-};
+use super::socket::{close_socket, consume_stream_connection, create_socket, socket_has_event};
 use std::collections::BTreeMap;
+use std::fs;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
-use std::fs;
 
 #[derive(serde::Deserialize)]
 struct BootState {
@@ -25,10 +21,10 @@ struct BootState {
 
 fn boot_select(root: &str) -> Result<String, String> {
     let path = format!("{root}/boot/hasardos.bootstate");
-    let text = fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read {}: {error}", path))?;
-    let mut state: BootState = toml::from_str(&text)
-        .map_err(|error| format!("invalid {}: {error}", path))?;
+    let text =
+        fs::read_to_string(&path).map_err(|error| format!("cannot read {}: {error}", path))?;
+    let mut state: BootState =
+        toml::from_str(&text).map_err(|error| format!("invalid {}: {error}", path))?;
     if state.active != "a" && state.active != "b" {
         return Err(format!("invalid active slot: {}", state.active));
     }
@@ -85,10 +81,10 @@ struct BootStateMirror {
 
 fn confirm_selected_slot(root: &str) -> Result<(), String> {
     let path = format!("{root}/boot/hasardos.bootstate");
-    let text = fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read {}: {error}", path))?;
-    let mut state: BootState = toml::from_str(&text)
-        .map_err(|error| format!("invalid {}: {error}", path))?;
+    let text =
+        fs::read_to_string(&path).map_err(|error| format!("cannot read {}: {error}", path))?;
+    let mut state: BootState =
+        toml::from_str(&text).map_err(|error| format!("invalid {}: {error}", path))?;
     if let Some(attempted) = state.attempted.take() {
         state.active = attempted;
     }
@@ -102,10 +98,8 @@ fn confirm_selected_slot(root: &str) -> Result<(), String> {
     })
     .map_err(|error| format!("cannot encode boot state: {error}"))?;
     let temporary = format!("{root}/boot/hasardos.bootstate.tmp");
-    fs::write(&temporary, text)
-        .map_err(|error| format!("cannot write boot state: {error}"))?;
-    fs::rename(&temporary, &path)
-        .map_err(|error| format!("cannot replace boot state: {error}"))
+    fs::write(&temporary, text).map_err(|error| format!("cannot write boot state: {error}"))?;
+    fs::rename(&temporary, &path).map_err(|error| format!("cannot replace boot state: {error}"))
 }
 
 struct TimerState {
@@ -151,15 +145,14 @@ pub fn run_init() -> i32 {
         return 1;
     }
 
-    let services = match super::config::load_services(std::path::Path::new(
-        "/etc/hasardos/services",
-    )) {
-        Ok(services) => services,
-        Err(error) => {
-            eprintln!("HasardOS init: {error}");
-            return 1;
-        }
-    };
+    let services =
+        match super::config::load_services(std::path::Path::new("/etc/hasardos/services")) {
+            Ok(services) => services,
+            Err(error) => {
+                eprintln!("HasardOS init: {error}");
+                return 1;
+            }
+        };
 
     let mut running = BTreeMap::<i32, RunningService>::new();
     let mut retry_queue = Vec::<RunningService>::new();
@@ -194,9 +187,7 @@ pub fn run_init() -> i32 {
                 Ok(listener_fd) => {
                     println!(
                         "HasardOS init: socket listener {} opened for {} at fd {}",
-                        socket.path,
-                        service.name,
-                        listener_fd
+                        socket.path, service.name, listener_fd
                     );
                     sockets.insert(
                         service.name.clone(),
@@ -209,7 +200,10 @@ pub fn run_init() -> i32 {
                     );
                 }
                 Err(error) => {
-                    eprintln!("HasardOS init: cannot create socket wake {}: {}", service.name, error);
+                    eprintln!(
+                        "HasardOS init: cannot create socket wake {}: {}",
+                        service.name, error
+                    );
                 }
             }
             continue;
@@ -220,8 +214,7 @@ pub fn run_init() -> i32 {
                 if let Err(error) = place_started_service(&service, pid) {
                     eprintln!(
                         "HasardOS init: cannot apply cgroup limits for {}: {}",
-                        service.name,
-                        error
+                        service.name, error
                     );
                 }
                 running.insert(
@@ -251,8 +244,7 @@ pub fn run_init() -> i32 {
                 let name = entry.service.name.clone();
                 if should_restart(entry.service.restart, status) {
                     entry.restart_count += 1;
-                    let delay =
-                        backoff_duration(entry.restart_count - 1, entry.service.backoff_ms);
+                    let delay = backoff_duration(entry.restart_count - 1, entry.service.backoff_ms);
                     println!(
                         "HasardOS init: scheduling {} restart in {} ms",
                         name,
@@ -260,12 +252,8 @@ pub fn run_init() -> i32 {
                     );
                     entry.retry_at = Some(Instant::now() + delay);
                     retry_queue.push(entry);
-                } else if timers
-                    .get(&name)
-                    .is_some_and(|timer| timer.wake_pending)
-                    || sockets
-                        .get(&name)
-                        .is_some_and(|socket| socket.wake_pending)
+                } else if timers.get(&name).is_some_and(|timer| timer.wake_pending)
+                    || sockets.get(&name).is_some_and(|socket| socket.wake_pending)
                 {
                     entry.retry_at = Some(Instant::now());
                     retry_queue.push(entry);
@@ -285,13 +273,7 @@ pub fn run_init() -> i32 {
         for name in socket_names {
             let (listener, stream, target_fd) = sockets
                 .get(&name)
-                .map(|socket| {
-                    (
-                        socket.listener_fd,
-                        socket.config.stream,
-                        socket.config.fd,
-                    )
-                })
+                .map(|socket| (socket.listener_fd, socket.config.stream, socket.config.fd))
                 .unwrap();
             if !socket_has_event(listener) {
                 continue;
@@ -302,19 +284,19 @@ pub fn run_init() -> i32 {
             }
             consume_stream_connection(listener, stream);
 
-            if !service_running(&running, &name)
-                && !service_retrying(&retry_queue, &name)
-            {
+            if !service_running(&running, &name) && !service_retrying(&retry_queue, &name) {
                 let service = sockets[&name].service.clone();
                 match spawn_with_listener(&service, Some((listener, target_fd))) {
                     Ok(pid) => {
                         if let Err(error) = place_started_service(&service, pid) {
-                            eprintln!("HasardOS init: cannot apply cgroup limits for {}: {}", service.name, error);
+                            eprintln!(
+                                "HasardOS init: cannot apply cgroup limits for {}: {}",
+                                service.name, error
+                            );
                         }
                         println!(
                             "HasardOS init: socket wake started {} (pid {})",
-                            service.name,
-                            pid
+                            service.name, pid
                         );
                         running.insert(
                             pid,
@@ -330,7 +312,10 @@ pub fn run_init() -> i32 {
                         }
                     }
                     Err(error) => {
-                        eprintln!("HasardOS init: socket wake could not start {}: {}", name, error);
+                        eprintln!(
+                            "HasardOS init: socket wake could not start {}: {}",
+                            name, error
+                        );
                     }
                 }
             }
@@ -350,29 +335,28 @@ pub fn run_init() -> i32 {
                 .get(&name)
                 .map(|timer| (timer.config.interval_ms, timer.config.one_shot))
                 .unwrap();
-            timers.get_mut(&name).unwrap().next_at =
-                if one_shot {
-                    None
-                } else {
-                    Some(now + Duration::from_millis(interval_ms))
-                };
+            timers.get_mut(&name).unwrap().next_at = if one_shot {
+                None
+            } else {
+                Some(now + Duration::from_millis(interval_ms))
+            };
             if let Some(timer) = timers.get_mut(&name) {
                 timer.wake_pending = true;
             }
 
-            if !service_running(&running, &name)
-                && !service_retrying(&retry_queue, &name)
-            {
+            if !service_running(&running, &name) && !service_retrying(&retry_queue, &name) {
                 let service = timers[&name].service.clone();
                 match spawn(&service) {
                     Ok(pid) => {
                         if let Err(error) = place_started_service(&service, pid) {
-                            eprintln!("HasardOS init: cannot apply cgroup limits for {}: {}", service.name, error);
+                            eprintln!(
+                                "HasardOS init: cannot apply cgroup limits for {}: {}",
+                                service.name, error
+                            );
                         }
                         println!(
                             "HasardOS init: timer wake started {} (pid {})",
-                            service.name,
-                            pid
+                            service.name, pid
                         );
                         running.insert(
                             pid,
@@ -388,7 +372,10 @@ pub fn run_init() -> i32 {
                         }
                     }
                     Err(error) => {
-                        eprintln!("HasardOS init: timer wake could not start {}: {}", name, error);
+                        eprintln!(
+                            "HasardOS init: timer wake could not start {}: {}",
+                            name, error
+                        );
                         let service = timers[&name].service.clone();
                         retry_queue.push(RunningService {
                             service,
@@ -423,8 +410,7 @@ pub fn run_init() -> i32 {
                         if let Err(error) = place_started_service(&entry.service, pid) {
                             eprintln!(
                                 "HasardOS init: cannot apply cgroup limits for {}: {}",
-                                entry.service.name,
-                                error
+                                entry.service.name, error
                             );
                         }
                         println!("HasardOS init: restarted {} (pid {})", name, pid);
@@ -442,10 +428,7 @@ pub fn run_init() -> i32 {
                         eprintln!("HasardOS init: cannot restart {}: {}", name, error);
                         entry.retry_at = Some(
                             Instant::now()
-                                + backoff_duration(
-                                    entry.restart_count,
-                                    entry.service.backoff_ms,
-                                ),
+                                + backoff_duration(entry.restart_count, entry.service.backoff_ms),
                         );
                         retry_queue.push(entry);
                     }
