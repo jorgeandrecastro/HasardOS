@@ -242,6 +242,40 @@ fn main() {
         }
     }
 
+    if args.iter().any(|arg| arg == "--storage-write") {
+        let marker = "/data/hasardos-storage-test.txt";
+        match std::fs::write(marker, b"HasardOS persistent storage\n") {
+            Ok(()) => println!("HasardOS service-test: storage marker written"),
+            Err(error) => {
+                println!(
+                    "HasardOS service-test: storage marker write failed {}",
+                    error
+                );
+                return;
+            }
+        }
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
+
+    if args.iter().any(|arg| arg == "--storage-read") {
+        let marker = "/data/hasardos-storage-test.txt";
+        match std::fs::read_to_string(marker) {
+            Ok(content) => println!(
+                "HasardOS service-test: storage marker read {}",
+                content.trim()
+            ),
+            Err(error) => println!(
+                "HasardOS service-test: storage marker read failed {}",
+                error
+            ),
+        }
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
+
     if args.iter().any(|arg| arg == "--tcp-server") {
         let listener = TcpListener::bind("0.0.0.0:14443").expect("bind TCP test listener");
         println!("HasardOS service-test: TCP listen 0.0.0.0:14443");

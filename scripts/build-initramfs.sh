@@ -271,12 +271,27 @@ cat > "$INITRAMFS/etc/hasardos/services/storage-test.toml" <<'EOF'
 [service]
 name = "storage-test"
 command = "/bin/service-test"
-args = ["--network-policy"]
+args = ["--storage-write"]
 restart = "never"
 backoff_ms = 100
 
 [storage]
-data_device = "/dev/vda1"
+data_device = "/dev/vda"
+data_mount = "/data"
+readonly = false
+EOF
+;;
+storage-read)
+cat > "$INITRAMFS/etc/hasardos/services/storage-test.toml" <<'EOF'
+[service]
+name = "storage-test"
+command = "/bin/service-test"
+args = ["--storage-read"]
+restart = "never"
+backoff_ms = 100
+
+[storage]
+data_device = "/dev/vda"
 data_mount = "/data"
 readonly = false
 EOF

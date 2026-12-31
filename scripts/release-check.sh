@@ -47,6 +47,12 @@ printf '[7/8] ARM64 cross-build and QEMU\n'
 printf '[8/8] BIOS disk image\n'
 "$ROOT_DIR/scripts/test-disk.sh"
 
+printf '[extra] persistent ext4 storage\n'
+"$ROOT_DIR/scripts/test-storage.sh"
+
+printf '[extra] persistent storage two-boot test\n'
+"$ROOT_DIR/scripts/test-storage.sh"
+
 printf '[extra] QCOW2 release image\n'
 "$ROOT_DIR/scripts/build-release-vm.sh" >/dev/null
 timeout --signal=TERM 20 "$ROOT_DIR/scripts/run-release-vm.sh" \

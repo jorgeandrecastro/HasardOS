@@ -15,6 +15,23 @@ unsafe extern "C" {
 const MS_RDONLY: u64 = 1;
 
 pub fn apply_storage(config: &StorageConfig) -> Result<(), String> {
+    std::fs::create_dir_all("/dev").map_err(|error| format!("cannot create /dev: {error}"))?;
+    let dev_mounted = unsafe {
+        mount(
+            c"devtmpfs".as_ptr(),
+            c"/dev".as_ptr(),
+            c"devtmpfs".as_ptr(),
+            0,
+            std::ptr::null(),
+        )
+    };
+    if dev_mounted < 0 {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() != Some(17) {
+            return Err(format!("cannot mount devtmpfs: {error}"));
+        }
+    }
+
     let device = config
         .data_device
         .as_deref()
