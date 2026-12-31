@@ -11,7 +11,9 @@ mkdir -p "$ESP/EFI/BOOT"
 cp "$BUILD_DIR/HasardOS.efi" "$ESP/EFI/BOOT/BOOTX64.EFI"
 
 truncate -s 64M "$DISK"
-printf 'label: gpt\nstart=1MiB, size=63MiB, type=EF00, name="EFI System"\n' | sfdisk "$DISK" >/dev/null
+sudo -A parted -s "$DISK" mklabel gpt
+sudo -A parted -s "$DISK" mkpart primary fat32 1MiB 63MiB
+sudo -A parted -s "$DISK" set 1 esp on
 
 LOOP=$(sudo -A losetup --find --show --partscan "$DISK")
 PART="${LOOP}p1"

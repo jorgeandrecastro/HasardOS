@@ -327,6 +327,20 @@ Storage declarations can mount an explicit ext4 device read/write or read-only
 at an absolute `/data`-style path. A missing or invalid device fails closed and
 prevents the service from starting.
 
+### UKI and Secure Boot status
+
+The repository can build a signed PE UKI with the kernel, initramfs and command
+line. A test signing certificate is stored outside Git. OVMF secure mode rejects
+the test key until the test DB variable is enrolled.
+
+The secure-boot chain is not yet claimed as complete:
+
+- test signing works;
+- UKI sections and signature are inspectable;
+- Secure Boot variable enrollment is not automated;
+- a real firmware trust key is not included;
+- hardware verification is not performed.
+
 ## Test a release without compiling
 
 For a published `vX.Y.Z` release:
