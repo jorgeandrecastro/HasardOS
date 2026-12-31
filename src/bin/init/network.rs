@@ -19,14 +19,18 @@ fn busybox(args: &[&str]) -> Result<(), String> {
 }
 
 fn nft(rule_file: &str) -> Result<(), String> {
-    let status = Command::new("/usr/sbin/nft")
+    let output = Command::new("/usr/sbin/nft")
         .args(["-f", rule_file])
-        .status()
+        .output()
         .map_err(|error| format!("cannot run nft: {error}"))?;
-    if status.success() {
+    if output.status.success() {
         Ok(())
     } else {
-        Err(format!("nft exited with status {}", status))
+        Err(format!(
+            "nft exited with status {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
     }
 }
 

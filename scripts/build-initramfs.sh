@@ -310,7 +310,7 @@ esac
 cd "$INITRAMFS"
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
-chmod 0755 ./init ./bin/service-test ./bin/busybox ./usr/sbin/nft ./usr/share/udhcpc/default.script
+chmod 0755 ./init ./bin/service-test ./bin/busybox ./usr/sbin/nft ./usr/share/udhcpc/default.script ./lib64/ld-linux-x86-64.so.2
 find . -print0 \
     | sort -z \
     | cpio --reproducible --owner=0:0 --null --create --format=newc --quiet \
