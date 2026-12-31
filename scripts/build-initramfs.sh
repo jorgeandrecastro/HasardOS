@@ -36,14 +36,16 @@ mkdir -p "$INITRAMFS/bin" "$INITRAMFS/usr/sbin" "$INITRAMFS/lib" "$INITRAMFS/lib
 cp /usr/bin/busybox "$INITRAMFS/bin/busybox"
 chmod 0755 "$INITRAMFS/bin/busybox"
 
-cp /usr/sbin/nft "$INITRAMFS/usr/sbin/nft"
-chmod 0755 "$INITRAMFS/usr/sbin/nft"
+mkdir -p "$INITRAMFS/sbin"
+IPTABLES_REAL=$(readlink -f /usr/sbin/iptables)
+cp "$IPTABLES_REAL" "$INITRAMFS/sbin/iptables"
+chmod 0755 "$INITRAMFS/sbin/iptables"
 if [ -f /lib64/ld-linux-x86-64.so.2 ]; then
     mkdir -p "$INITRAMFS/lib64"
     cp -L /lib64/ld-linux-x86-64.so.2 "$INITRAMFS/lib64/ld-linux-x86-64.so.2"
     chmod 0755 "$INITRAMFS/lib64/ld-linux-x86-64.so.2"
 fi
-ldd /usr/sbin/nft 2>/dev/null | awk '/=>/{print $3} /^\//{print $1}' | sort -u | while read -r lib; do
+ldd "$IPTABLES_REAL" 2>/dev/null | awk '/=>/{print $3} /^\//{print $1}' | sort -u | while read -r lib; do
     [ -n "$lib" ] || continue
     target="$INITRAMFS$lib"
     mkdir -p "$(dirname "$target")"
@@ -310,7 +312,7 @@ esac
 cd "$INITRAMFS"
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
-chmod 0755 ./init ./bin/service-test ./bin/busybox ./usr/sbin/nft ./usr/share/udhcpc/default.script ./lib64/ld-linux-x86-64.so.2
+chmod 0755 ./init ./bin/service-test ./bin/busybox ./sbin/iptables ./usr/share/udhcpc/default.script ./lib64/ld-linux-x86-64.so.2
 find . -print0 \
     | sort -z \
     | cpio --reproducible --owner=0:0 --null --create --format=newc --quiet \

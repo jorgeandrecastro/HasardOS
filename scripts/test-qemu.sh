@@ -138,4 +138,4 @@ status=0
 run_scenario network 12
 grep -Fq "network policy active" "$ROOT_DIR/build/qemu-network.log"
 grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-network.log" && exit 1 || true
-printf 'PASS network: deny-default nftables policy is loaded\n'
+printf 'PASS network: deny-default iptables policy is loaded\n'

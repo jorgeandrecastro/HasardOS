@@ -18,55 +18,20 @@ fn busybox(args: &[&str]) -> Result<(), String> {
     }
 }
 
-fn nft(rule_file: &str) -> Result<(), String> {
-    let output = Command::new("/lib64/ld-linux-x86-64.so.2")
-        .args(["/usr/sbin/nft", "-f", rule_file])
-        .output()
-        .map_err(|error| format!("cannot run nft: {error}"))?;
-    if output.status.success() {
+fn iptables(args: &[&str]) -> Result<(), String> {
+    let status = Command::new("/sbin/iptables")
+        .args(args)
+        .status()
+        .map_err(|error| format!("cannot run iptables: {error}"))?;
+    if status.success() {
         Ok(())
     } else {
         Err(format!(
-            "nft exited with status {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
+            "iptables {} exited with status {}",
+            args.join(" "),
+            status
         ))
     }
-}
-
-fn nft_rule_file(config: &NetworkConfig) -> String {
-    let mut rules = String::from(
-        "table inet hasardos {\n\
-         chain input {\n\
-         type filter hook input priority 0;\n\
-         policy drop;\n\
-         iifname \"lo\" accept;\n\
-         ct state established,related accept;\n",
-    );
-    for rule in &config.ingress {
-        if rule.action == "allow" {
-            rules.push_str(&format!("{} dport {} accept;\n", rule.protocol, rule.port));
-        }
-    }
-    rules.push_str("}\nchain output {\n");
-    rules.push_str(
-        "type filter hook output priority 0;\n\
-         policy drop;\n\
-         oifname \"lo\" accept;\n\
-         ct state established,related accept;\n",
-    );
-    for rule in &config.egress {
-        if rule.action == "allow" {
-            rules.push_str(&format!("{} dport {} accept;\n", rule.protocol, rule.port));
-        }
-    }
-    rules.push_str("}\nchain forward {\n");
-    rules.push_str(
-        "type filter hook forward priority 0;\n\
-         policy drop;\n\
-         }\n}\n",
-    );
-    rules
 }
 
 pub fn apply_network(config: &NetworkConfig) -> Result<(), String> {
@@ -114,10 +79,60 @@ pub fn apply_network(config: &NetworkConfig) -> Result<(), String> {
             .map_err(|error| format!("cannot write resolv.conf: {error}"))?;
     }
 
-    let rule_file = "/run/hasardos/network.nft";
-    fs::create_dir_all("/run/hasardos")
-        .map_err(|error| format!("cannot create network policy directory: {error}"))?;
-    fs::write(rule_file, nft_rule_file(config))
-        .map_err(|error| format!("cannot write nftables policy: {error}"))?;
-    nft(rule_file)
+    iptables(&["-F"])?;
+    iptables(&["-X"])?;
+    iptables(&["-P", "INPUT", "DROP"])?;
+    iptables(&["-P", "FORWARD", "DROP"])?;
+    iptables(&["-P", "OUTPUT", "DROP"])?;
+    iptables(&["-A", "INPUT", "-i", "lo", "-j", "ACCEPT"])?;
+    iptables(&["-A", "OUTPUT", "-o", "lo", "-j", "ACCEPT"])?;
+    iptables(&[
+        "-A",
+        "INPUT",
+        "-m",
+        "conntrack",
+        "--ctstate",
+        "ESTABLISHED,RELATED",
+        "-j",
+        "ACCEPT",
+    ])?;
+    iptables(&[
+        "-A",
+        "OUTPUT",
+        "-m",
+        "conntrack",
+        "--ctstate",
+        "ESTABLISHED,RELATED",
+        "-j",
+        "ACCEPT",
+    ])?;
+    for rule in &config.ingress {
+        if rule.action == "allow" {
+            iptables(&[
+                "-A",
+                "INPUT",
+                "-p",
+                &rule.protocol,
+                "--dport",
+                &rule.port.to_string(),
+                "-j",
+                "ACCEPT",
+            ])?;
+        }
+    }
+    for rule in &config.egress {
+        if rule.action == "allow" {
+            iptables(&[
+                "-A",
+                "OUTPUT",
+                "-p",
+                &rule.protocol,
+                "--dport",
+                &rule.port.to_string(),
+                "-j",
+                "ACCEPT",
+            ])?;
+        }
+    }
+    Ok(())
 }
