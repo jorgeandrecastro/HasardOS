@@ -38,6 +38,10 @@ chmod 0755 "$INITRAMFS/bin/busybox"
 
 cp /usr/sbin/nft "$INITRAMFS/usr/sbin/nft"
 chmod 0755 "$INITRAMFS/usr/sbin/nft"
+if [ -f /lib64/ld-linux-x86-64.so.2 ]; then
+    mkdir -p "$INITRAMFS/lib64"
+    cp -L /lib64/ld-linux-x86-64.so.2 "$INITRAMFS/lib64/ld-linux-x86-64.so.2"
+fi
 ldd /usr/sbin/nft 2>/dev/null | awk '/=>/{print $3} /^\//{print $1}' | sort -u | while read -r lib; do
     [ -n "$lib" ] || continue
     target="$INITRAMFS$lib"
@@ -206,10 +210,10 @@ backoff_ms = 100
 
 [network]
 mode = "static"
-interface = "lo"
-ipv4 = "127.0.0.1"
+interface = "eth0"
+ipv4 = "10.42.0.10"
 prefix = 8
-gateway = "127.0.0.1"
+gateway = "10.42.0.1"
 
 [[network.ingress]]
 protocol = "tcp"
@@ -305,7 +309,7 @@ esac
 cd "$INITRAMFS"
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
-chmod 0755 ./init ./bin/service-test
+chmod 0755 ./init ./bin/service-test ./bin/busybox ./usr/sbin/nft ./usr/share/udhcpc/default.script
 find . -print0 \
     | sort -z \
     | cpio --reproducible --owner=0:0 --null --create --format=newc --quiet \

@@ -433,16 +433,25 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                 network.mode.to_ascii_lowercase()
             };
             if mode != "disabled" && mode != "dhcp" && mode != "static" {
-                return Err(format!("{}: network.mode must be disabled, dhcp or static", path.display()));
+                return Err(format!(
+                    "{}: network.mode must be disabled, dhcp or static",
+                    path.display()
+                ));
             }
             if mode == "static" {
                 if network.ipv4.is_none() {
-                    return Err(format!("{}: network.ipv4 is required for static mode", path.display()));
+                    return Err(format!(
+                        "{}: network.ipv4 is required for static mode",
+                        path.display()
+                    ));
                 }
                 if let Some(prefix) = network.prefix
                     && !(1..=32).contains(&prefix)
                 {
-                    return Err(format!("{}: network.prefix must be between 1 and 32", path.display()));
+                    return Err(format!(
+                        "{}: network.prefix must be between 1 and 32",
+                        path.display()
+                    ));
                 }
             }
 
@@ -455,10 +464,16 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                     rule.action.to_ascii_lowercase()
                 };
                 if protocol != "tcp" && protocol != "udp" {
-                    return Err(format!("{}: network rule protocol must be tcp or udp", path.display()));
+                    return Err(format!(
+                        "{}: network rule protocol must be tcp or udp",
+                        path.display()
+                    ));
                 }
                 if action != "allow" && action != "deny" {
-                    return Err(format!("{}: network rule action must be allow or deny", path.display()));
+                    return Err(format!(
+                        "{}: network rule action must be allow or deny",
+                        path.display()
+                    ));
                 }
                 ingress.push(NetworkRuleConfig {
                     protocol,
@@ -476,10 +491,16 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                     rule.action.to_ascii_lowercase()
                 };
                 if protocol != "tcp" && protocol != "udp" {
-                    return Err(format!("{}: network rule protocol must be tcp or udp", path.display()));
+                    return Err(format!(
+                        "{}: network rule protocol must be tcp or udp",
+                        path.display()
+                    ));
                 }
                 if action != "allow" && action != "deny" {
-                    return Err(format!("{}: network rule action must be allow or deny", path.display()));
+                    return Err(format!(
+                        "{}: network rule action must be allow or deny",
+                        path.display()
+                    ));
                 }
                 egress.push(NetworkRuleConfig {
                     protocol,

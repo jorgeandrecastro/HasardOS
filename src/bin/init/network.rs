@@ -10,7 +10,11 @@ fn busybox(args: &[&str]) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("busybox {} exited with status {}", args.join(" "), status))
+        Err(format!(
+            "busybox {} exited with status {}",
+            args.join(" "),
+            status
+        ))
     }
 }
 
@@ -37,11 +41,7 @@ fn nft_rule_file(config: &NetworkConfig) -> String {
     );
     for rule in &config.ingress {
         if rule.action == "allow" {
-            rules.push_str(&format!(
-                "{} dport {} accept;\n",
-                rule.protocol,
-                rule.port
-            ));
+            rules.push_str(&format!("{} dport {} accept;\n", rule.protocol, rule.port));
         }
     }
     rules.push_str("}\nchain output {\n");
@@ -53,11 +53,7 @@ fn nft_rule_file(config: &NetworkConfig) -> String {
     );
     for rule in &config.egress {
         if rule.action == "allow" {
-            rules.push_str(&format!(
-                "{} dport {} accept;\n",
-                rule.protocol,
-                rule.port
-            ));
+            rules.push_str(&format!("{} dport {} accept;\n", rule.protocol, rule.port));
         }
     }
     rules.push_str("}\nchain forward {\n");
@@ -104,8 +100,7 @@ pub fn apply_network(config: &NetworkConfig) -> Result<(), String> {
     }
 
     if !config.dns.is_empty() {
-        fs::create_dir_all("/etc")
-            .map_err(|error| format!("cannot create /etc: {error}"))?;
+        fs::create_dir_all("/etc").map_err(|error| format!("cannot create /etc: {error}"))?;
         let resolv = config
             .dns
             .iter()
