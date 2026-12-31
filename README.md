@@ -343,6 +343,9 @@ The secure-boot chain is not yet claimed as complete:
 
 ## Test a release without compiling
 
+Alpha test releases are published on
+[GitHub Releases](https://github.com/jorgeandrecastro/HasardOS/releases).
+
 For a published `vX.Y.Z` release:
 
 ```sh

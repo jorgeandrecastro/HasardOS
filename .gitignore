@@ -4,5 +4,7 @@
 /kernel/Image
 /build/updates/
 /keys/*.hex
+/keys/*.pem
+/keys/*.der
 /STATE.md
 /build/kernel/
