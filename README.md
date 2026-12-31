@@ -1,6 +1,6 @@
 # HasardOS
 
-**A tiny Rust PID 1 + signed A/B update Linux base for embedded edge boxes —
+**A tiny Rust PID 1 + signed A/B update Linux base for embedded edge boxes 
 built to sit between bare-metal RTOS stacks and bloated Yocto/systemd stacks.**
 
 <p align="center">
