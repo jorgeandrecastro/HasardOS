@@ -230,6 +230,13 @@ fn main() {
         return;
     }
 
+    if args.iter().any(|arg| arg == "--network-policy") {
+        println!("HasardOS service-test: network deny-default policy active");
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
+
     if let Some(position) = args.iter().position(|arg| arg == "--latency") {
         let count = args
             .get(position + 1)

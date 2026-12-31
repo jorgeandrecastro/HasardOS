@@ -368,4 +368,78 @@ command = "/bin/service"
         assert!(!service.security.seccomp);
         assert!(service.security.allow.is_empty());
     }
+
+    #[test]
+    fn loads_static_network_policy() {
+        let path = Path::new("/tmp/hasardos-network-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "networked"
+command = "/bin/service"
+
+[network]
+mode = "static"
+interface = "eth0"
+ipv4 = "10.42.0.10"
+prefix = 24
+gateway = "10.42.0.1"
+dns = ["1.1.1.1"]
+
+[[network.ingress]]
+protocol = "tcp"
+port = 443
+action = "allow"
+
+[[network.egress]]
+protocol = "tcp"
+port = 53
+action = "allow"
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        let network = service.network.unwrap();
+        assert_eq!(network.mode, "static");
+        assert_eq!(network.interface.as_deref(), Some("eth0"));
+        assert_eq!(network.ingress[0].port, 443);
+        assert_eq!(network.egress[0].protocol, "tcp");
+    }
+
+    #[test]
+    fn rejects_invalid_network_policy() {
+        let path = Path::new("/tmp/hasardos-invalid-network.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "networked"
+command = "/bin/service"
+
+[network]
+mode = "static"
+interface = "eth0"
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+        assert!(error.contains("ipv4 is required"));
+
+        fs::write(
+            path,
+            r#"[service]
+name = "networked"
+command = "/bin/service"
+
+[network]
+mode = "invalid"
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+        assert!(error.contains("must be disabled, dhcp or static"));
+    }
 }

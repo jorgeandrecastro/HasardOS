@@ -32,6 +32,34 @@ rm -f "$INITRAMFS/etc/hasardos/services/"*.toml
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
 chmod 0755 "$INITRAMFS/bin/service-test"
 
+mkdir -p "$INITRAMFS/bin" "$INITRAMFS/usr/sbin" "$INITRAMFS/lib" "$INITRAMFS/lib64"
+cp /usr/bin/busybox "$INITRAMFS/bin/busybox"
+chmod 0755 "$INITRAMFS/bin/busybox"
+
+cp /usr/sbin/nft "$INITRAMFS/usr/sbin/nft"
+chmod 0755 "$INITRAMFS/usr/sbin/nft"
+ldd /usr/sbin/nft 2>/dev/null | awk '/=>/{print $3} /^\//{print $1}' | sort -u | while read -r lib; do
+    [ -n "$lib" ] || continue
+    target="$INITRAMFS$lib"
+    mkdir -p "$(dirname "$target")"
+    cp -L "$lib" "$target"
+done
+
+mkdir -p "$INITRAMFS/usr/share/udhcpc"
+cat > "$INITRAMFS/usr/share/udhcpc/default.script" <<'EOF'
+#!/bin/sh
+case "$1" in
+    bound|renew)
+        /bin/busybox ip addr add "$ip/$mask" dev "$interface"
+        [ -n "${router:-}" ] && /bin/busybox ip route add default via "$router"
+        ;;
+    deconfig)
+        /bin/busybox ip addr flush dev "$interface"
+        ;;
+esac
+EOF
+chmod 0755 "$INITRAMFS/usr/share/udhcpc/default.script"
+
 case "$SCENARIO" in
 default)
 cat > "$INITRAMFS/etc/hasardos/services/test.toml" <<'EOF'
@@ -165,6 +193,33 @@ uts = true
 ipc = true
 net = true
 hostname = "hasardos-isolated"
+EOF
+;;
+network)
+cat > "$INITRAMFS/etc/hasardos/services/network-test.toml" <<'EOF'
+[service]
+name = "network-test"
+command = "/bin/service-test"
+args = ["--network-policy"]
+restart = "never"
+backoff_ms = 100
+
+[network]
+mode = "static"
+interface = "lo"
+ipv4 = "127.0.0.1"
+prefix = 8
+gateway = "127.0.0.1"
+
+[[network.ingress]]
+protocol = "tcp"
+port = 443
+action = "allow"
+
+[[network.egress]]
+protocol = "tcp"
+port = 53
+action = "allow"
 EOF
 ;;
 seccomp)
