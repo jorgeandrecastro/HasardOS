@@ -1,82 +1,98 @@
 # HasardOS
 
-HasardOS is an experimental Linux-based embedded distribution. It uses Linux as
-the kernel and keeps process lifecycle management in a Rust PID 1.
+**A tiny Rust PID 1 + signed A/B update Linux base for embedded edge boxes —
+built to sit between bare-metal RTOS stacks and bloated Yocto/systemd stacks.**
 
-This repository implements a Linux 6.12.117/PREEMPT_RT base with:
+HasardOS is a security-first embedded Linux distribution developed from the
+Hasard ecosystem. It combines a fixed Linux kernel, a static Rust PID 1, typed
+service declarations and vertically integrated tooling.
 
-- a static Rust `init` binary for `x86_64-unknown-linux-musl`;
-- an initramfs containing `/init`;
-- a QEMU x86_64 boot script;
-- TOML service discovery under `/etc/hasardos/services`;
-- child startup with `fork`/`execve`;
-- zombie reaping and restart backoff;
-- SIGINT/SIGTERM shutdown handling;
-- timers, Unix socket wakes and process isolation;
-- cgroups v2, namespaces and seccomp;
-- signed Ed25519 update bundles and A/B boot selection.
+It is not a new kernel and it is not another full Linux distribution. Linux
+provides the scheduler, drivers, memory management, sockets and process model.
+HasardOS adds a small, auditable userland control plane for declaring services,
+isolating them and updating them safely.
 
-## Prerequisites
+## Why HasardOS
 
-- Rust 1.97.0 with `x86_64-unknown-linux-musl`;
-- GNU cpio;
-- gzip;
-- QEMU;
-- an x86_64 Linux kernel in bzImage format.
+- **Small surface:** no systemd, no desktop environment and no unnecessary
+  userland.
+- **Rust PID 1:** process startup, reaping, restart policy and shutdown live in
+  a static Rust binary.
+- **Deny by default:** cgroups, namespaces and seccomp are declared at the
+  service level.
+- **Signed updates:** Ed25519 signatures, SHA-256 file hashes and A/B rollback.
+- **Vertical integration:** kernel, init, service format, build scripts,
+  signing, updates and validation are part of one repository.
+- **Predictable targets:** x86_64 and arm64 first; Linux 6.12.117 is pinned.
+- **QEMU first:** every runtime and boot abstraction is tested before hardware
+  is considered.
 
-## Build and run
+This project follows the Hasard philosophy: one coherent stack, explicit
+interfaces, measured behavior and hardware-oriented use cases.
 
-The scripts first search `/boot/vmlinuz-*` if no kernel is configured.
+## Current status
 
-```sh
-KERNEL=/path/to/bzImage ./scripts/run-qemu.sh
+HasardOS is an **advanced prototype, verified in QEMU**. It is not
+production-ready and has not yet been validated on physical hardware.
+
+The current implementation includes:
+
+| Area | Status |
+|---|---|
+| Rust PID 1 | Verified |
+| Linux 6.12.117 | Verified build |
+| PREEMPT_RT 6.12.117 RT23 | Verified build and QEMU boot |
+| TOML service declarations | Verified |
+| Timer and Unix socket wakes | Verified |
+| cgroups v2 | Verified |
+| PID, mount, UTS, IPC and network namespaces | Verified |
+| seccomp | Verified |
+| Ed25519 updates | Verified |
+| A/B boot state and rollback | Verified |
+| Reproducible initramfs | Verified |
+| 512 MiB BIOS disk image | Verified in QEMU |
+| ARM64 cross-build | Verified in QEMU |
+| Physical-board support | Not yet verified |
+
+## Identity
+
+HasardOS is designed for:
+
+- security gateways and industrial edge boxes;
+- telemetry and sensor appliances;
+- local AI/control nodes;
+- remote devices that need signed A/B updates;
+- long-running embedded services;
+- systems that need Linux flexibility without a large desktop/systemd stack.
+
+The distribution is intentionally opinionated. Components are selected,
+configured and measured together instead of being assembled as an unrestricted
+package ecosystem.
+
+`hasard-cli` is the intended ecosystem entry point for generating and
+integrating Hasard targets. The first HasardOS implementations expose a focused
+service contract; higher-level CLI automation will grow on top of it.
+
+## Architecture
+
+```text
+Linux kernel
+  -> Rust PID 1
+     -> TOML service definitions
+     -> timer/socket wake handling
+     -> cgroups v2
+     -> Linux namespaces
+     -> seccomp filters
+     -> Ed25519 update tools
+     -> A/B boot state
 ```
 
-Or copy a kernel to `kernel/bzImage` and run:
-
-```sh
-./scripts/run-qemu.sh
-```
-
-To build and pin the Linux kernel:
-
-```sh
-./scripts/build-kernel.sh
-./scripts/run-qemu.sh
-```
-
-The kernel script uses Linux 6.12.117, verifies its official archive checksum,
-and writes `kernel/bzImage`.
-
-A small 128 MiB VM profile is available:
-
-```sh
-./scripts/run-vm.sh
-./scripts/test-vm.sh
-```
-
-Stop QEMU with `Ctrl+A`, then `X`.
-
-## Test
-
-```sh
-./scripts/test-initramfs.sh
-./scripts/test-qemu.sh
-```
-
-For a complete local release gate:
-
-```sh
-./scripts/release-check.sh
-```
-
-`test-qemu.sh` boots separate initramfs variants and asserts PID 1 shutdown,
-orphan reaping, invalid TOML rejection and restart backoff. Set `KERNEL` to
-override the kernel selected by the script.
+Linux remains the kernel. HasardOS does not replace scheduling, virtual
+memory, drivers or the POSIX socket model.
 
 ## Service format
 
-Each file under `/etc/hasardos/services` uses the `[service]` table:
+Each file in `/etc/hasardos/services/*.toml` defines one service:
 
 ```toml
 [service]
@@ -85,51 +101,41 @@ command = "/bin/sensor"
 args = ["--rate", "10"]
 restart = "on-failure"
 backoff_ms = 250
+
+[limits]
+memory_mb = 32
+pids = 8
+cpu_quota_us = 25000
+cpu_period_us = 100000
+
+[security]
+seccomp = true
+allow = ["getgroups"]
 ```
 
-Supported restart values are `always`, `on-failure`, and `never`.
-The backoff starts at `backoff_ms` and doubles after every restart, capped at
-30 seconds.
+Supported restart policies:
 
-## Timer wake
+- `always`: restart after every exit;
+- `on-failure`: restart after failure or signal termination;
+- `never`: do not restart automatically.
 
-A service can optionally have one timer in TOML:
+The restart delay doubles after repeated failures and is capped at 30 seconds.
+Timer and socket wake events do not count as restart attempts.
+
+## Wakes
+
+Periodic timer:
 
 ```toml
-[service]
-name = "sensor"
-command = "/bin/sensor"
-restart = "never"
-backoff_ms = 250
-
 [wake.timer]
 initial_ms = 1000
 interval_ms = 5000
 one_shot = false
 ```
 
-`interval_ms` must be greater than zero. `initial_ms` defaults to
-`interval_ms`; `one_shot` defaults to false.
-
-A timer starts a stopped service. If the service is already running, only one
-wake remains pending and timer ticks are not cumulative. A periodic timer also
-does not start duplicate instances. Timer-triggered starts are independent of
-restart backoff and do not increase `restart_count`.
-
-If a policy restart is already pending, it satisfies the timer wake and no
-second instance is started. On exit with `never` or a successful exit with
-`on-failure`, a pending timer wake restarts once.
-
-## Unix socket wake
-
-A service can optionally receive a Unix stream listener from PID 1:
+Unix socket:
 
 ```toml
-[service]
-name = "sensor"
-command = "/bin/sensor"
-restart = "never"
-
 [wake.socket]
 path = "/run/hasardos/sensor.sock"
 type = "stream"
@@ -140,37 +146,34 @@ backlog = 16
 fd = 3
 ```
 
-PID 1 creates and listens on the socket, sets UID/GID and permissions, and
-passes the listener to the service at the configured descriptor. The service
-accepts connections itself. The first connection starts a stopped service;
-additional connections while it is running remain coalesced to one pending
+PID 1 creates Unix listeners, applies ownership and permissions, and passes the
+listener to the service at the configured descriptor. Only one service instance
+is running at once. Additional events are coalesced into at most one pending
 wake.
 
-If the service exits, a pending socket wake starts one instance. Restart policy
-backoff and socket wake are merged, so they never create simultaneous instances.
+## Isolation
 
-## Cgroup limits
-
-A service can declare cgroup v2 limits:
+The Linux network namespace, mount namespace and UTS namespace are opt-in:
 
 ```toml
-[service]
-name = "sensor"
-command = "/bin/sensor"
-restart = "never"
+[isolation]
+pid = true
+mount = true
+uts = true
+ipc = true
+net = true
+hostname = "sensor-edge"
+```
 
+Each service can also declare cgroup v2 limits:
+
+```toml
 [limits]
 memory_mb = 32
 pids = 8
 cpu_quota_us = 25000
 cpu_period_us = 100000
 ```
-
-PID 1 mounts cgroup2, creates `/hasardos/<service>`, applies the declared
-values and moves the service PID into that group. Memory, process count and
-CPU quota are fail-closed: zero values and quota above the period are rejected.
-
-## Seccomp
 
 Seccomp is opt-in and deny-default:
 
@@ -180,64 +183,98 @@ seccomp = true
 allow = ["getgroups"]
 ```
 
-PID 1 installs an architecture-checked BPF filter before `execve`. A syscall
-not in the mandatory startup base or `allow` list kills the service. Seccomp is
-disabled when `[security]` is absent or `seccomp = false`.
+PID 1 installs the filter before `execve`. Unknown syscalls outside the startup
+base and declared allow list terminate the service.
 
-## PREEMPT_RT
+## Updates
 
-The RT variant is built separately:
+Updates use a signed `tar.zst` bundle:
+
+- Ed25519 signature;
+- SHA-256 file hashes;
+- x86_64 or arm64 architecture;
+- numeric release identifier;
+- A/B slot preparation;
+- five-second stability period;
+- rollback after three failed attempts.
+
+Create test keys:
+
+```sh
+target/x86_64-unknown-linux-musl/release/update-tool \
+  keygen keys/update-private.hex keys/update-public.hex
+```
+
+Sign and verify:
+
+```sh
+./scripts/build-update.sh x86_64 0.6.0 1
+./scripts/test-update.sh
+```
+
+The private key is never included in the repository or update bundle.
+
+## Build and run
+
+### Prerequisites
+
+Linux x86_64 host:
+
+- Rust 1.97.0;
+- `x86_64-unknown-linux-musl`;
+- GNU cpio;
+- gzip;
+- zstd;
+- Python 3;
+- QEMU;
+- GRUB i386-pc;
+- `sfdisk`, `losetup`, `mkfs.ext4`;
+- sudo for disk-image construction.
+
+ARM64 host tooling:
+
+- `aarch64-unknown-linux-musl`;
+- `qemu-system-aarch64`;
+- `aarch64-linux-gnu-gcc`.
+
+### Kernel and initramfs
+
+```sh
+./scripts/build-kernel.sh
+./scripts/build-initramfs.sh
+./scripts/run-vm.sh
+```
+
+Run directly with QEMU:
+
+```sh
+KERNEL=kernel/bzImage ./scripts/run-qemu.sh
+```
+
+Stop QEMU with `Ctrl+A`, then `X`.
+
+### PREEMPT_RT
 
 ```sh
 ./scripts/build-kernel-rt.sh
 ./scripts/test-latency.sh
 ```
 
-The RT script uses Linux 6.12.117 plus `patch-6.12.117-rt23.patch` and writes
-`kernel/bzImage-rt`. `test-latency.sh` measures 1000 user-space 1 ms sleeps
-under QEMU and reports average and maximum scheduling overshoot. This is a
-process-scheduling comparison, not a hardware interrupt-latency measurement.
+The RT variant uses Linux 6.12.117 plus `patch-6.12.117-rt23.patch`.
+Latency tests measure 1 ms user-space scheduling overshoot in QEMU, not
+hardware interrupt latency.
 
-## ARM64
-
-Cross-build and boot Linux 6.12.117 ARM64 with:
+### ARM64
 
 ```sh
 ./scripts/build-kernel-arm64.sh
 ./scripts/test-arm64.sh
+./scripts/run-qemu-arm64.sh
 ```
 
-`test-arm64.sh` cross-builds static musl AArch64 binaries, packages an initramfs,
-and boots `qemu-system-aarch64 -machine virt` with 256 MiB of RAM.
+ARM64 tests use musl AArch64, Linux 6.12.117 and QEMU `virt` with 256 MiB.
 
-## Signed updates
-
-The first 0.6 update format uses an Ed25519 signature and SHA-256 file hashes:
-
-```sh
-mkdir -p keys
-target/x86_64-unknown-linux-musl/release/update-tool \
-  keygen keys/update-private.hex keys/update-public.hex
-./scripts/build-update.sh x86_64 0.6.0 1
-./scripts/test-update.sh
-```
-
-`build-update.sh` creates a tar.zst bundle with `update.toml`, `update.sig`,
-`kernel`, and `initramfs.cpio.gz`. `test-update.sh` verifies a signed bundle,
-then proves that removing or modifying payload content is rejected.
-
-The private key is never included in the bundle or repository. Atomic A/B slot
-selection is modeled on `/boot/slot-a`, `/boot/slot-b`, and
-`/boot/hasardos.bootstate`. The test tool can prepare, confirm and roll back
-slots. PID 1 selects the candidate slot, waits five seconds without shutdown,
-then confirms it; a candidate reaches rollback after the third failed attempt.
-
-During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
-then sends SIGKILL to children that remain.
-
-## Disk image
-
-Build and boot a BIOS disk image:
+### Disk image
 
 ```sh
 ./scripts/build-disk.sh
@@ -245,5 +282,78 @@ Build and boot a BIOS disk image:
 ./scripts/test-disk.sh
 ```
 
-The 512 MiB raw disk contains an MBR, GRUB, slot A, slot B and the active boot
-state. The first disk stage boots the kernel directly through GRUB.
+The disk test creates a 512 MiB MBR disk with an ext4 partition, GRUB i386-pc,
+slot A, slot B and an A/B bootstate file.
+
+## Release gate
+
+Run the complete local validation:
+
+```sh
+./scripts/release-check.sh
+```
+
+The gate covers:
+
+1. Rust formatting;
+2. locked Cargo metadata;
+3. Clippy with `-D warnings`;
+4. Rust unit tests;
+5. reproducible initramfs;
+6. 128 MiB VM stress;
+7. shutdown, timer, socket, cgroups, namespaces and seccomp QEMU scenarios;
+8. signed updates and A/B rollback;
+9. arm64 cross-build and QEMU;
+10. MBR disk boot.
+
+## Verified validation
+
+The release gate has passed repeatedly in this environment:
+
+- 24 Rust unit tests;
+- five consecutive VM boot runs;
+- initramfs SHA-256 reproducibility;
+- shutdown and zombie reaping;
+- timer and Unix socket wakes;
+- cgroups v2 limits;
+- namespaces;
+- seccomp denial;
+- Ed25519 signatures and tampering rejection;
+- A/B confirmation and rollback;
+- arm64 static binaries and QEMU boot;
+- BIOS disk boot under QEMU.
+
+A 1000-cycle 1 ms sleep test in QEMU measured scheduling overshoot. The result
+is useful for repeatability comparisons but is not a physical latency or
+real-time guarantee.
+
+## Limitations
+
+HasardOS is not currently:
+
+- tested on physical hardware;
+- certified for an embedded target;
+- a replacement for a hardware security module;
+- a complete network provisioning system;
+- a desktop distribution;
+- an OTA service with a remote control plane;
+- a final UEFI arm64 boot system;
+- a PREEMPT_RT solution verified on physical hardware.
+
+Security features provide isolation and attack-surface reduction. They do not
+replace secure boot, hardware key storage, signed firmware, review, or
+operational monitoring.
+
+## Source layout
+
+- `src/bin/init.rs`: PID 1 entry point;
+- `src/bin/init/config.rs`: TOML parsing;
+- `src/bin/init/process.rs`: fork, waitpid, process groups, backoff and seccomp;
+- `src/bin/init/socket.rs`: Unix sockets;
+- `src/bin/init/cgroup.rs`: cgroups v2;
+- `src/bin/init/supervisor.rs`: service state machine;
+- `src/bin/boot-select.rs`: A/B boot selection;
+- `src/bin/update-tool.rs`: Ed25519 signing and verification;
+- `scripts/`: kernels, initramfs, VM, QEMU, disk and release automation;
+- `docs/`: architecture and measurements;
+- `STATE.md`: verified development state.
