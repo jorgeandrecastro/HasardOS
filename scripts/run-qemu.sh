@@ -3,6 +3,7 @@ set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 INITRAMFS="$ROOT_DIR/build/initramfs.cpio.gz"
+MEMORY=${QEMU_MEMORY:-128M}
 
 if [ -n "${KERNEL:-}" ]; then
     KERNEL_PATH=$KERNEL
@@ -26,9 +27,10 @@ fi
 
 qemu-system-x86_64 \
     -machine q35 \
-    -m 128M \
+    -m "$MEMORY" \
     -nographic \
     -no-reboot \
     -kernel "$KERNEL_PATH" \
     -initrd "$INITRAMFS" \
-    -append "console=ttyS0 rdinit=/init panic=-1"
+    -append "console=ttyS0 rdinit=/init panic=-1" \
+    "$@"

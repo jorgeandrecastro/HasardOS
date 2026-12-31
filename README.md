@@ -48,6 +48,13 @@ To build and pin the Linux kernel:
 The kernel script uses Linux 6.12.117, verifies its official archive checksum,
 and writes `kernel/bzImage`.
 
+A small 128 MiB VM profile is available:
+
+```sh
+./scripts/run-vm.sh
+./scripts/test-vm.sh
+```
+
 Stop QEMU with `Ctrl+A`, then `X`.
 
 ## Test
