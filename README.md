@@ -3,6 +3,14 @@
 **A tiny Rust PID 1 + signed A/B update Linux base for embedded edge boxes —
 built to sit between bare-metal RTOS stacks and bloated Yocto/systemd stacks.**
 
+<p align="center">
+  <img src="assets/Quirky.jpeg"
+       alt="Quirky, the Hasard ecosystem mascot"
+       width="300">
+</p>
+
+<p align="center"><strong>Quirky</strong>, the Hasard ecosystem mascot</p>
+
 HasardOS is a security-first embedded Linux distribution developed from the
 Hasard ecosystem. It combines a fixed Linux kernel, a static Rust PID 1, typed
 service declarations and vertically integrated tooling.
