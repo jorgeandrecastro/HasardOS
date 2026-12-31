@@ -1,5 +1,6 @@
 use super::cgroup::{create_cgroup, mount_cgroup2, place_in_cgroup, remove_cgroup};
 use super::config::{Service, SocketConfig, TimerConfig};
+use super::network::apply_network;
 use super::process::{
     RunningService, SHUTDOWN_REQUESTED, backoff_duration, exit_code, install_shutdown_handlers,
     should_restart, spawn, spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one,
@@ -153,6 +154,14 @@ pub fn run_init() -> i32 {
                 return 1;
             }
         };
+
+    if let Some(network) = services.iter().find_map(|service| service.network.as_ref()) {
+        if let Err(error) = apply_network(network) {
+            eprintln!("HasardOS init: cannot apply network policy: {error}");
+            return 1;
+        }
+        println!("HasardOS init: network policy active");
+    }
 
     let mut running = BTreeMap::<i32, RunningService>::new();
     let mut retry_queue = Vec::<RunningService>::new();

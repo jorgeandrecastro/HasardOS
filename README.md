@@ -343,6 +343,7 @@ HasardOS is not currently:
 - certified for an embedded target;
 - a replacement for a hardware security module;
 - a complete network provisioning system;
+- a verified deny-default nftables implementation;
 - a desktop distribution;
 - an OTA service with a remote control plane;
 - a final UEFI arm64 boot system;

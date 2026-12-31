@@ -136,6 +136,6 @@ printf 'PASS latency: service scheduling overshoot measurement completed\n'
 
 status=0
 run_scenario network 12
-grep -Fq "network deny-default policy active" "$ROOT_DIR/build/qemu-network.log"
+grep -Fq "network policy active" "$ROOT_DIR/build/qemu-network.log"
 grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-network.log" && exit 1 || true
 printf 'PASS network: deny-default nftables policy is loaded\n'

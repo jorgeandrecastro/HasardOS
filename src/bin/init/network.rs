@@ -19,8 +19,8 @@ fn busybox(args: &[&str]) -> Result<(), String> {
 }
 
 fn nft(rule_file: &str) -> Result<(), String> {
-    let output = Command::new("/usr/sbin/nft")
-        .args(["-f", rule_file])
+    let output = Command::new("/lib64/ld-linux-x86-64.so.2")
+        .args(["/usr/sbin/nft", "-f", rule_file])
         .output()
         .map_err(|error| format!("cannot run nft: {error}"))?;
     if output.status.success() {
