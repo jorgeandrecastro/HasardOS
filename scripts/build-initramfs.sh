@@ -266,6 +266,21 @@ port = 53
 action = "allow"
 EOF
 ;;
+storage)
+cat > "$INITRAMFS/etc/hasardos/services/storage-test.toml" <<'EOF'
+[service]
+name = "storage-test"
+command = "/bin/service-test"
+args = ["--network-policy"]
+restart = "never"
+backoff_ms = 100
+
+[storage]
+data_device = "/dev/vda1"
+data_mount = "/data"
+readonly = false
+EOF
+;;
 traffic)
 cat > "$INITRAMFS/etc/hasardos/services/tcp-server.toml" <<'EOF'
 [service]

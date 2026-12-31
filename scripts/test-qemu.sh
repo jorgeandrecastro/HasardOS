@@ -148,6 +148,11 @@ grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-dhcp.log" && exit 1
 printf 'PASS dhcp: lease is obtained and network policy is applied\n'
 
 status=0
+run_scenario storage 12
+grep -Fq "cannot apply storage" "$ROOT_DIR/build/qemu-storage.log"
+printf 'PASS storage: missing explicit device fails closed\n'
+
+status=0
 run_scenario traffic 12
 grep -Fq "TCP listen 0.0.0.0:14443" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"

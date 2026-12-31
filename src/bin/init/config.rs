@@ -25,6 +25,18 @@ struct ServiceFile {
     security: Option<SecurityDefinition>,
     #[serde(default)]
     network: Option<NetworkDefinition>,
+    #[serde(default)]
+    storage: Option<StorageDefinition>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct StorageDefinition {
+    #[serde(default)]
+    data_device: Option<String>,
+    #[serde(default)]
+    data_mount: Option<String>,
+    #[serde(default)]
+    readonly: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -223,6 +235,13 @@ pub struct NetworkConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct StorageConfig {
+    pub data_device: Option<String>,
+    pub data_mount: Option<String>,
+    pub readonly: bool,
+}
+
+#[derive(Clone, Debug)]
 pub struct Service {
     pub name: String,
     pub command: String,
@@ -235,6 +254,7 @@ pub struct Service {
     pub isolation: IsolationConfig,
     pub security: SecurityConfig,
     pub network: Option<NetworkConfig>,
+    pub storage: Option<StorageConfig>,
 }
 
 pub fn parse_restart(value: &str) -> Result<RestartPolicy, String> {
@@ -545,6 +565,31 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         None => None,
     };
 
+    let storage = match file.storage.as_ref() {
+        Some(storage) => {
+            if let Some(mount) = &storage.data_mount
+                && !mount.starts_with('/')
+            {
+                return Err(format!(
+                    "{}: storage.data_mount must be absolute",
+                    path.display()
+                ));
+            }
+            if storage.data_device.is_some() && storage.data_mount.is_none() {
+                return Err(format!(
+                    "{}: storage.data_mount is required with storage.data_device",
+                    path.display()
+                ));
+            }
+            Some(StorageConfig {
+                data_device: storage.data_device.clone(),
+                data_mount: storage.data_mount.clone(),
+                readonly: storage.readonly,
+            })
+        }
+        None => None,
+    };
+
     Ok(Service {
         name: file.service.name,
         command: file.service.command,
@@ -558,6 +603,7 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         isolation,
         security,
         network,
+        storage,
     })
 }
 

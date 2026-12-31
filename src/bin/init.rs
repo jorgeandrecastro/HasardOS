@@ -8,6 +8,8 @@ mod network;
 mod process;
 #[path = "init/socket.rs"]
 mod socket;
+#[path = "init/storage.rs"]
+mod storage;
 #[path = "init/supervisor.rs"]
 mod supervisor;
 
@@ -502,5 +504,51 @@ dns = ["not-dns"]
         let error = load_service(path).unwrap_err();
         fs::remove_file(path).unwrap();
         assert!(error.contains("DNS entry must be IPv4"));
+    }
+
+    #[test]
+    fn loads_explicit_storage_configuration() {
+        let path = Path::new("/tmp/hasardos-storage-service.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "storage"
+command = "/bin/service"
+
+[storage]
+data_device = "/dev/vda1"
+data_mount = "/data"
+readonly = false
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        let storage = service.storage.unwrap();
+        assert_eq!(storage.data_device.as_deref(), Some("/dev/vda1"));
+        assert_eq!(storage.data_mount.as_deref(), Some("/data"));
+        assert!(!storage.readonly);
+    }
+
+    #[test]
+    fn rejects_relative_storage_mount() {
+        let path = Path::new("/tmp/hasardos-invalid-storage.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "storage"
+command = "/bin/service"
+
+[storage]
+data_device = "/dev/vda1"
+data_mount = "data"
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+
+        assert!(error.contains("must be absolute"));
     }
 }

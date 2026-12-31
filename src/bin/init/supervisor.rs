@@ -6,6 +6,7 @@ use super::process::{
     should_restart, spawn, spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one,
 };
 use super::socket::{close_socket, consume_stream_connection, create_socket, socket_has_event};
+use super::storage::apply_storage;
 use std::collections::BTreeMap;
 use std::fs;
 use std::sync::atomic::Ordering;
@@ -161,6 +162,19 @@ pub fn run_init() -> i32 {
             return 1;
         }
         println!("HasardOS init: network policy active");
+    }
+
+    for service in &services {
+        if let Some(storage) = &service.storage {
+            if let Err(error) = apply_storage(storage) {
+                eprintln!(
+                    "HasardOS init: cannot apply storage for {}: {error}",
+                    service.name
+                );
+                return 1;
+            }
+            println!("HasardOS init: storage mounted for {}", service.name);
+        }
     }
 
     let mut running = BTreeMap::<i32, RunningService>::new();

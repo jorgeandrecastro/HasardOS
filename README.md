@@ -323,6 +323,10 @@ ARM64 tests use musl AArch64, Linux 6.12.117 and QEMU `virt` with 256 MiB.
 The disk test creates a 512 MiB MBR disk with an ext4 partition, GRUB i386-pc,
 slot A, slot B and an A/B bootstate file.
 
+Storage declarations can mount an explicit ext4 device read/write or read-only
+at an absolute `/data`-style path. A missing or invalid device fails closed and
+prevents the service from starting.
+
 ## Test a release without compiling
 
 Download `HasardOS-x86_64-test.tar.zst`, extract it and run:
