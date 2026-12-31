@@ -47,4 +47,15 @@ printf '[7/8] ARM64 cross-build and QEMU\n'
 printf '[8/8] BIOS disk image\n'
 "$ROOT_DIR/scripts/test-disk.sh"
 
+printf '[extra] QCOW2 release image\n'
+"$ROOT_DIR/scripts/build-release-vm.sh" >/dev/null
+timeout --signal=TERM 20 "$ROOT_DIR/scripts/run-release-vm.sh" \
+    >"$ROOT_DIR/build/qemu-release-vm.log" 2>&1 || status=$?
+status=${status:-0}
+if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
+    exit 1
+fi
+grep -Fq "HasardOS init: PID 1 started" "$ROOT_DIR/build/qemu-release-vm.log"
+grep -Fq "selected boot slot a" "$ROOT_DIR/build/qemu-release-vm.log"
+
 printf 'PASS release: all HasardOS release checks completed\n'

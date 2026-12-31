@@ -323,6 +323,25 @@ ARM64 tests use musl AArch64, Linux 6.12.117 and QEMU `virt` with 256 MiB.
 The disk test creates a 512 MiB MBR disk with an ext4 partition, GRUB i386-pc,
 slot A, slot B and an A/B bootstate file.
 
+## Test a release without compiling
+
+Download `HasardOS-x86_64-test.tar.zst`, extract it and run:
+
+```sh
+tar --zstd -xf HasardOS-x86_64-test.tar.zst
+./run-hasardos-vm.sh
+```
+
+Requirements:
+
+- Linux x86_64;
+- QEMU installed;
+- at least 128 MiB RAM;
+- no Rust/Cargo toolchain required.
+
+The primary test artifact is `HasardOS-x86_64.qcow2`. The raw fallback is
+`hasardos.img`; both are 512 MiB BIOS/GRUB disks.
+
 ## Release gate
 
 Run the complete local validation:
