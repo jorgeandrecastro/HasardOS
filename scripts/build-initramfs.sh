@@ -41,6 +41,7 @@ chmod 0755 "$INITRAMFS/usr/sbin/nft"
 if [ -f /lib64/ld-linux-x86-64.so.2 ]; then
     mkdir -p "$INITRAMFS/lib64"
     cp -L /lib64/ld-linux-x86-64.so.2 "$INITRAMFS/lib64/ld-linux-x86-64.so.2"
+    chmod 0755 "$INITRAMFS/lib64/ld-linux-x86-64.so.2"
 fi
 ldd /usr/sbin/nft 2>/dev/null | awk '/=>/{print $3} /^\//{print $1}' | sort -u | while read -r lib; do
     [ -n "$lib" ] || continue
