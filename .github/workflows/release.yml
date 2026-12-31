@@ -22,12 +22,13 @@ jobs:
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cpio qemu-system-x86 qemu-system-arm \
+          sudo apt-get install -y bc cpio fdisk qemu-system-x86 qemu-system-arm qemu-utils \
             gcc-aarch64-linux-gnu flex bison libelf-dev grub-pc-bin \
-            libssl-dev zstd
+            grub2-common libssl-dev sbsigntool systemd-boot-efi systemd-ukify zstd
       - name: Build test VM release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          ./scripts/build-kernel.sh
           ./scripts/build-release-vm.sh
           ./scripts/build-uki.sh
           cd build
