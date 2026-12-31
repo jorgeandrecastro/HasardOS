@@ -329,6 +329,25 @@ prevents the service from starting.
 
 ## Test a release without compiling
 
+For a published `vX.Y.Z` release:
+
+```sh
+curl -fLO https://github.com/jorgeandrecastro/HasardOS/releases/download/vX.Y.Z/HasardOS-x86_64-test.tar.zst
+curl -fLO https://github.com/jorgeandrecastro/HasardOS/releases/download/vX.Y.Z/SHA256SUMS
+
+sha256sum -c SHA256SUMS
+tar --zstd -xf HasardOS-x86_64-test.tar.zst
+./run-hasardos-vm.sh
+```
+
+The GitHub Release provides a top-level `SHA256SUMS` file and the bundle
+contains `SHA256SUMS` with the image and launcher entries. Run the check from
+the extracted directory:
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
 Download `HasardOS-x86_64-test.tar.zst`, extract it and run:
 
 ```sh

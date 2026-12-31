@@ -31,13 +31,18 @@ chmod 0755 "$BUILD_DIR/run-hasardos-vm.sh"
 
 sha256sum "$RAW" "$QCOW2" \
     > "$BUILD_DIR/HasardOS-SHA256.txt"
+(
+    cd "$BUILD_DIR"
+    sha256sum HasardOS-x86_64.qcow2 run-hasardos-vm.sh \
+        > SHA256SUMS
+)
 
 tar --zstd \
     -C "$BUILD_DIR" \
     -cf "$BUNDLE" \
     HasardOS-x86_64.qcow2 \
     run-hasardos-vm.sh \
-    HasardOS-SHA256.txt
+    SHA256SUMS
 
 printf 'Raw disk: %s\n' "$RAW"
 printf 'QCOW2: %s\n' "$QCOW2"

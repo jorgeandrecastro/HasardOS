@@ -50,8 +50,8 @@ printf '[8/8] BIOS disk image\n'
 printf '[extra] persistent ext4 storage\n'
 "$ROOT_DIR/scripts/test-storage.sh"
 
-printf '[extra] persistent storage two-boot test\n'
-"$ROOT_DIR/scripts/test-storage.sh"
+printf '[extra] downloadable release bundle\n'
+"$ROOT_DIR/scripts/test-release-vm.sh"
 
 printf '[extra] QCOW2 release image\n'
 "$ROOT_DIR/scripts/build-release-vm.sh" >/dev/null
