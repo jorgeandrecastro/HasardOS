@@ -209,6 +209,22 @@ confirmed = false
 attempts = 1
 EOF
 ;;
+abrollback)
+cat > "$INITRAMFS/etc/hasardos/services/test.toml" <<'EOF'
+[service]
+name = "service-test"
+command = "/bin/service-test"
+args = ["hello", "abrollback"]
+restart = "never"
+backoff_ms = 100
+EOF
+cat > "$INITRAMFS/boot/hasardos.bootstate" <<'EOF'
+active = "a"
+attempted = "b"
+confirmed = false
+attempts = 3
+EOF
+;;
 rtlatency)
 cat > "$INITRAMFS/etc/hasardos/services/rtlatency.toml" <<'EOF'
 [service]

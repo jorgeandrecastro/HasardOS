@@ -3,7 +3,7 @@
 HasardOS is an experimental Linux-based embedded distribution. It uses Linux as
 the kernel and keeps process lifecycle management in a Rust PID 1.
 
-This repository currently implements the 0.1 process supervisor:
+This repository implements a Linux 6.12.117/PREEMPT_RT base with:
 
 - a static Rust `init` binary for `x86_64-unknown-linux-musl`;
 - an initramfs containing `/init`;
@@ -12,7 +12,9 @@ This repository currently implements the 0.1 process supervisor:
 - child startup with `fork`/`execve`;
 - zombie reaping and restart backoff;
 - SIGINT/SIGTERM shutdown handling;
-- a static test service.
+- timers, Unix socket wakes and process isolation;
+- cgroups v2, namespaces and seccomp;
+- signed Ed25519 update bundles and A/B boot selection.
 
 ## Prerequisites
 

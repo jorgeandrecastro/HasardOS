@@ -124,6 +124,12 @@ grep -Fq "boot slot confirmed after stability period" "$ROOT_DIR/build/qemu-abbo
 printf 'PASS abboot: candidate slot b is selected and confirmed after stability\n'
 
 status=0
+run_scenario abrollback 12
+grep -Fq "selected boot slot a" "$ROOT_DIR/build/qemu-abrollback.log"
+grep -Fq "rollback limit reached" "$ROOT_DIR/build/qemu-abrollback.log"
+printf 'PASS abrollback: third failed attempt returns to active slot a\n'
+
+status=0
 run_scenario rtlatency 12
 grep -E "latency count=1000 period_ms=1 avg_us=[0-9]+ max_us=[0-9]+" "$ROOT_DIR/build/qemu-rtlatency.log"
 printf 'PASS latency: service scheduling overshoot measurement completed\n'

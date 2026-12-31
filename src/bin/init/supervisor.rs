@@ -38,6 +38,25 @@ fn boot_select(root: &str) -> Result<String, String> {
         }
         if !state.confirmed {
             state.attempts = state.attempts.saturating_add(1).min(3);
+            if state.attempts >= 3 {
+                let text = toml::to_string(&BootStateMirror {
+                    active: state.active.clone(),
+                    attempted: None,
+                    confirmed: true,
+                    attempts: 0,
+                })
+                .map_err(|error| format!("cannot encode rollback state: {error}"))?;
+                let temporary = format!("{root}/boot/hasardos.bootstate.tmp");
+                fs::write(&temporary, text)
+                    .map_err(|error| format!("cannot write rollback state: {error}"))?;
+                fs::rename(&temporary, &path)
+                    .map_err(|error| format!("cannot replace rollback state: {error}"))?;
+                println!(
+                    "HasardOS init: rollback limit reached, selecting active slot {}",
+                    state.active
+                );
+                return Ok(state.active);
+            }
             let text = toml::to_string(&BootStateMirror {
                 active: state.active.clone(),
                 attempted: Some(attempted.clone()),
@@ -50,9 +69,6 @@ fn boot_select(root: &str) -> Result<String, String> {
                 .map_err(|error| format!("cannot write boot state: {error}"))?;
             fs::rename(&temporary, &path)
                 .map_err(|error| format!("cannot replace boot state: {error}"))?;
-            if state.attempts >= 3 {
-                return Ok(state.active);
-            }
             return Ok(attempted.clone());
         }
     }
