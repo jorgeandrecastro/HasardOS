@@ -37,9 +37,14 @@ cp /usr/bin/busybox "$INITRAMFS/bin/busybox"
 chmod 0755 "$INITRAMFS/bin/busybox"
 
 mkdir -p "$INITRAMFS/sbin"
-IPTABLES_REAL=$(readlink -f /usr/sbin/iptables)
+IPTABLES_REAL=/usr/sbin/xtables-legacy-multi
 cp "$IPTABLES_REAL" "$INITRAMFS/sbin/iptables"
 chmod 0755 "$INITRAMFS/sbin/iptables"
+mkdir -p "$INITRAMFS/usr/lib"
+if [ -d /usr/lib/x86_64-linux-gnu/xtables ]; then
+    mkdir -p "$INITRAMFS/usr/lib/x86_64-linux-gnu"
+    cp -a /usr/lib/x86_64-linux-gnu/xtables "$INITRAMFS/usr/lib/x86_64-linux-gnu/"
+fi
 if [ -f /lib64/ld-linux-x86-64.so.2 ]; then
     mkdir -p "$INITRAMFS/lib64"
     cp -L /lib64/ld-linux-x86-64.so.2 "$INITRAMFS/lib64/ld-linux-x86-64.so.2"
