@@ -6,6 +6,16 @@ ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 printf '[1/8] Rust formatting\n'
 cargo fmt --manifest-path "$ROOT_DIR/Cargo.toml" --check
 
+printf '[1b/8] Rust locked metadata\n'
+cargo metadata --manifest-path "$ROOT_DIR/Cargo.toml" --locked --format-version 1 >/dev/null
+
+printf '[1c/8] Rust Clippy strict\n'
+cargo clippy \
+    --manifest-path "$ROOT_DIR/Cargo.toml" \
+    --target x86_64-unknown-linux-musl \
+    --bins \
+    -- -D warnings
+
 printf '[2/8] Rust unit tests\n'
 cargo test \
     --manifest-path "$ROOT_DIR/Cargo.toml" \
@@ -14,6 +24,9 @@ cargo test \
 
 printf '[3/8] x86_64 initramfs\n'
 "$ROOT_DIR/scripts/test-initramfs.sh"
+
+printf '[3b/8] initramfs reproducibility\n'
+"$ROOT_DIR/scripts/test-reproducibility.sh"
 
 printf '[4/8] small VM smoke test\n'
 "$ROOT_DIR/scripts/test-vm.sh"

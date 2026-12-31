@@ -248,8 +248,9 @@ exit 1
 esac
 
 cd "$INITRAMFS"
-find . -print0 \
-    | cpio --null --create --format=newc \
-    | gzip -9 > "$OUTPUT"
+find . -type d -exec chmod 0755 {} +
+find . -type f -exec chmod 0644 {} +
+chmod 0755 ./init ./bin/service-test
+python3 "$ROOT_DIR/scripts/make-cpio.py" . "$OUTPUT"
 
 printf 'Initramfs created: %s\n' "$OUTPUT"

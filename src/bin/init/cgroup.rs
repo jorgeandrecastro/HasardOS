@@ -45,9 +45,9 @@ pub fn mount_cgroup2() -> Result<(), String> {
     // SAFETY: procfs is mounted for PID 1 and remains valid for /proc/self/cgroup.
     let proc_mounted = unsafe {
         mount(
-            b"proc\0".as_ptr().cast::<c_char>(),
-            b"/proc\0".as_ptr().cast::<c_char>(),
-            b"proc\0".as_ptr().cast::<c_char>(),
+            c"proc".as_ptr(),
+            c"/proc".as_ptr(),
+            c"proc".as_ptr(),
             MS_NOSUID | MS_NODEV | MS_NOEXEC,
             std::ptr::null(),
         )
@@ -62,9 +62,9 @@ pub fn mount_cgroup2() -> Result<(), String> {
     // SAFETY: all pointers remain valid C strings for the mount syscall.
     let mounted = unsafe {
         mount(
-            b"cgroup\0".as_ptr().cast::<c_char>(),
-            b"/sys/fs/cgroup\0".as_ptr().cast::<c_char>(),
-            b"cgroup2\0".as_ptr().cast::<c_char>(),
+            c"cgroup".as_ptr(),
+            c"/sys/fs/cgroup".as_ptr(),
+            c"cgroup2".as_ptr(),
             MS_NOSUID | MS_NODEV | MS_NOEXEC,
             std::ptr::null(),
         )

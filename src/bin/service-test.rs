@@ -31,8 +31,8 @@ fn main() {
 
     if args.iter().any(|arg| arg == "--spawn-orphan") {
         let child_argv = [
-            b"/bin/service-test\0".as_ptr().cast::<c_char>(),
-            b"--orphan-child\0".as_ptr().cast::<c_char>(),
+            c"/bin/service-test".as_ptr(),
+            c"--orphan-child".as_ptr(),
             std::ptr::null(),
         ];
         // SAFETY: fork is called before any Rust child state is needed. The
@@ -41,7 +41,7 @@ fn main() {
         if pid == 0 {
             unsafe {
                 let _ = execve(
-                    b"/bin/service-test\0".as_ptr().cast::<c_char>(),
+                    c"/bin/service-test".as_ptr(),
                     child_argv.as_ptr(),
                     [std::ptr::null()].as_ptr(),
                 );
@@ -77,8 +77,8 @@ fn main() {
             let _ = signal(15, 1);
         }
         let child_argv = [
-            b"/bin/service-test\0".as_ptr().cast::<c_char>(),
-            b"--group-child\0".as_ptr().cast::<c_char>(),
+            c"/bin/service-test".as_ptr(),
+            c"--group-child".as_ptr(),
             std::ptr::null(),
         ];
         // SAFETY: fork and execve are only used after PID 1 has already
@@ -87,7 +87,7 @@ fn main() {
         if pid == 0 {
             unsafe {
                 let _ = execve(
-                    b"/bin/service-test\0".as_ptr().cast::<c_char>(),
+                    c"/bin/service-test".as_ptr(),
                     child_argv.as_ptr(),
                     [std::ptr::null()].as_ptr(),
                 );
@@ -268,15 +268,14 @@ fn main() {
         return;
     }
 
-    if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms") {
-        if let Some(duration) = args
+    if let Some(position) = args.iter().position(|arg| arg == "--exit-after-ms")
+        && let Some(duration) = args
             .get(position + 1)
             .and_then(|value| value.parse::<u64>().ok())
-        {
-            thread::sleep(Duration::from_millis(duration));
-            eprintln!("HasardOS service-test: intentional exit after {duration} ms");
-            std::process::exit(42);
-        }
+    {
+        thread::sleep(Duration::from_millis(duration));
+        eprintln!("HasardOS service-test: intentional exit after {duration} ms");
+        std::process::exit(42);
     }
 
     loop {

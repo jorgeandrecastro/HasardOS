@@ -292,31 +292,32 @@ fn apply_seccomp(service: &Service) -> Result<(), String> {
     numbers.sort();
     numbers.dedup();
 
-    let mut filters = Vec::<SockFilter>::new();
-    filters.push(SockFilter {
-        code: BPF_LD | BPF_W | BPF_ABS,
-        jt: 0,
-        jf: 0,
-        k: 4,
-    });
-    filters.push(SockFilter {
-        code: BPF_JMP | BPF_JEQ | BPF_K,
-        jt: 1,
-        jf: 0,
-        k: AUDIT_ARCH_X86_64,
-    });
-    filters.push(SockFilter {
-        code: BPF_RET | BPF_K,
-        jt: 0,
-        jf: 0,
-        k: SECCOMP_RET_KILL,
-    });
-    filters.push(SockFilter {
-        code: BPF_LD | BPF_W | BPF_ABS,
-        jt: 0,
-        jf: 0,
-        k: 0,
-    });
+    let mut filters = vec![
+        SockFilter {
+            code: BPF_LD | BPF_W | BPF_ABS,
+            jt: 0,
+            jf: 0,
+            k: 4,
+        },
+        SockFilter {
+            code: BPF_JMP | BPF_JEQ | BPF_K,
+            jt: 1,
+            jf: 0,
+            k: AUDIT_ARCH_X86_64,
+        },
+        SockFilter {
+            code: BPF_RET | BPF_K,
+            jt: 0,
+            jf: 0,
+            k: SECCOMP_RET_KILL,
+        },
+        SockFilter {
+            code: BPF_LD | BPF_W | BPF_ABS,
+            jt: 0,
+            jf: 0,
+            k: 0,
+        },
+    ];
     for number in numbers {
         filters.push(SockFilter {
             code: BPF_JMP | BPF_JEQ | BPF_K,
@@ -405,9 +406,9 @@ fn apply_isolation(service: &Service) -> Result<(), String> {
         // SAFETY: procfs mount operands are valid C strings.
         let mounted = unsafe {
             mount(
-                b"proc\0".as_ptr().cast::<c_char>(),
-                b"/proc\0".as_ptr().cast::<c_char>(),
-                b"proc\0".as_ptr().cast::<c_char>(),
+                c"proc".as_ptr(),
+                c"/proc".as_ptr(),
+                c"proc".as_ptr(),
                 MS_NOSUID | MS_NODEV | MS_NOEXEC,
                 std::ptr::null(),
             )
@@ -485,10 +486,10 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
             }
         }
         unsafe {
-            if let Some((listener_fd, target_fd)) = listener {
-                if dup2(listener_fd, target_fd) < 0 {
-                    _exit(127);
-                }
+            if let Some((listener_fd, target_fd)) = listener
+                && dup2(listener_fd, target_fd) < 0
+            {
+                _exit(127);
             }
         }
         let argv = c_args

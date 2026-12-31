@@ -24,5 +24,6 @@ esac
 gzip -t "$ROOT_DIR/build/initramfs.cpio.gz"
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'init'
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'bin/service-test'
+gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'TRAILER!!!'
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'etc/hasardos/services/test.toml'
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'etc/hasardos/services/crash-test.toml'

@@ -3,17 +3,12 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RestartPolicy {
+    #[default]
     Always,
     OnFailure,
     Never,
-}
-
-impl Default for RestartPolicy {
-    fn default() -> Self {
-        Self::Always
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -241,7 +236,7 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                     path.display()
                 ));
             }
-            if socket.path.is_empty() || socket.path.as_bytes().len() >= 108 {
+            if socket.path.is_empty() || socket.path.len() >= 108 {
                 return Err(format!(
                     "{}: wake.socket.path must contain 1 to 107 bytes",
                     path.display()
@@ -306,13 +301,13 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                     path.display()
                 ));
             }
-            if let Some(quota) = limits.cpu_quota_us {
-                if quota > period {
-                    return Err(format!(
-                        "{}: limits.cpu_quota_us cannot exceed cpu_period_us",
-                        path.display()
-                    ));
-                }
+            if let Some(quota) = limits.cpu_quota_us
+                && quota > period
+            {
+                return Err(format!(
+                    "{}: limits.cpu_quota_us cannot exceed cpu_period_us",
+                    path.display()
+                ));
             }
             Some(LimitsConfig {
                 memory_mb: limits.memory_mb,

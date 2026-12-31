@@ -162,11 +162,11 @@ pub fn run_init() -> i32 {
     let confirmation_deadline = booted_at + Duration::from_secs(5);
     let mut boot_confirmed = false;
 
-    if services.iter().any(|service| service.isolation.pid) {
-        if let Err(error) = unshare_pid_namespace() {
-            eprintln!("HasardOS init: cannot create PID namespace: {error}");
-            return 1;
-        }
+    if services.iter().any(|service| service.isolation.pid)
+        && let Err(error) = unshare_pid_namespace()
+    {
+        eprintln!("HasardOS init: cannot create PID namespace: {error}");
+        return 1;
     }
 
     for service in services {
