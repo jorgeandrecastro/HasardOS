@@ -31,11 +31,15 @@ printf '[3b/8] initramfs reproducibility\n'
 printf '[4/8] small VM smoke test\n'
 "$ROOT_DIR/scripts/test-vm.sh"
 
+printf '[4b/8] VM stress runs\n'
+"$ROOT_DIR/scripts/test-stress.sh"
+
 printf '[5/8] x86_64 QEMU scenarios\n'
 "$ROOT_DIR/scripts/test-qemu.sh"
 
 printf '[6/8] signed updates and A/B state\n'
 "$ROOT_DIR/scripts/test-update.sh"
+"$ROOT_DIR/scripts/test-secrets.sh"
 
 printf '[7/8] ARM64 cross-build and QEMU\n'
 "$ROOT_DIR/scripts/test-arm64.sh"
