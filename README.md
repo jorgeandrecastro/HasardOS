@@ -221,3 +221,16 @@ then confirms it; a candidate reaches rollback after the third failed attempt.
 
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.
+
+## Disk image
+
+Build and boot a BIOS disk image:
+
+```sh
+./scripts/build-disk.sh
+./scripts/run-disk.sh
+./scripts/test-disk.sh
+```
+
+The 512 MiB raw disk contains an MBR, GRUB, slot A, slot B and the active boot
+state. The first disk stage boots the kernel directly through GRUB.
