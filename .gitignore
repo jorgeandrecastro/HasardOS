@@ -6,5 +6,6 @@
 /keys/*.hex
 /keys/*.pem
 /keys/*.der
+/RELEASE_NOTES.md
 /STATE.md
 /build/kernel/
