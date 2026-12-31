@@ -195,5 +195,24 @@ Cross-build and boot Linux 6.12.117 ARM64 with:
 `test-arm64.sh` cross-builds static musl AArch64 binaries, packages an initramfs,
 and boots `qemu-system-aarch64 -machine virt` with 256 MiB of RAM.
 
+## Signed updates
+
+The first 0.6 update format uses an Ed25519 signature and SHA-256 file hashes:
+
+```sh
+mkdir -p keys
+target/x86_64-unknown-linux-musl/release/update-tool \
+  keygen keys/update-private.hex keys/update-public.hex
+./scripts/build-update.sh x86_64 0.6.0 1
+./scripts/test-update.sh
+```
+
+`build-update.sh` creates a tar.zst bundle with `update.toml`, `update.sig`,
+`kernel`, and `initramfs.cpio.gz`. `test-update.sh` verifies a signed bundle,
+then proves that removing or modifying payload content is rejected.
+
+The private key is never included in the bundle or repository. Atomic A/B slot
+selection and automatic rollback remain separate implementation stages.
+
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.

@@ -1,4 +1,4 @@
-use ed25519_dalek::{Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::env;
@@ -196,5 +196,56 @@ mod tests {
             "2f67872d16d842bd83083a9002b8bfbcbca374a4025c980dc6f58737239a16b3"
         );
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn signed_bundle_verifies_then_rejects_tampering() {
+        let root = Path::new("/tmp/hasardos-update-sign-test");
+        let _ = fs::remove_dir_all(root);
+        fs::create_dir_all(root).unwrap();
+
+        fs::write(root.join("payload.bin"), b"hasardos update").unwrap();
+        fs::write(
+            root.join("update.toml"),
+            r#"format = 1
+
+[update]
+format = 1
+version = "0.6.0"
+arch = "x86_64"
+release = 1
+
+[files]
+"payload.bin" = "c8d6e3e4a4f3..."
+"#,
+        )
+        .unwrap();
+
+        let private = root.join("private.hex");
+        let public = root.join("public.hex");
+        keygen(&private, &public).unwrap();
+        fs::write(
+            root.join("update.toml"),
+            format!(
+                r#"[update]
+format = 1
+version = "0.6.0"
+arch = "x86_64"
+release = 1
+
+[files]
+"payload.bin" = "{}"
+"#,
+                sha256(&root.join("payload.bin")).unwrap()
+            ),
+        )
+        .unwrap();
+
+        sign(root, &private).unwrap();
+        verify(root, &public).unwrap();
+
+        fs::write(root.join("payload.bin"), b"tampered").unwrap();
+        assert!(verify(root, &public).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 }
