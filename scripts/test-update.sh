@@ -49,3 +49,31 @@ tar --zstd -C "$BUNDLE" -xf "$OUTPUT"
 "$TOOL" verify "$BUNDLE" "$PUBLIC"
 
 printf 'PASS update: signed bundle verifies and tampering is rejected\n'
+
+AB_ROOT="$ROOT_DIR/build/updates/ab-test-root"
+AB_BUNDLE="$ROOT_DIR/build/updates/ab-test-bundle"
+rm -rf "$AB_ROOT" "$AB_BUNDLE"
+mkdir -p "$AB_ROOT/keys" "$AB_BUNDLE"
+cp "$PUBLIC" "$AB_ROOT/keys/update-public.hex"
+printf 'kernel-a\n' > "$AB_BUNDLE/kernel"
+printf 'initramfs-a\n' > "$AB_BUNDLE/initramfs.cpio.gz"
+
+cat > "$AB_BUNDLE/update.toml" <<EOF
+[update]
+format = 1
+version = "0.6.0-ab"
+arch = "x86_64"
+release = 2
+
+[files]
+"kernel" = "$(sha256sum "$AB_BUNDLE/kernel" | awk '{print $1}')"
+"initramfs.cpio.gz" = "$(sha256sum "$AB_BUNDLE/initramfs.cpio.gz" | awk '{print $1}')"
+EOF
+
+"$TOOL" sign "$AB_BUNDLE" "$PRIVATE" >/dev/null
+"$TOOL" prepare "$AB_ROOT" "$AB_BUNDLE"
+"$TOOL" confirm "$AB_ROOT"
+"$TOOL" rollback "$AB_ROOT"
+
+grep -Fq 'active = "b"' "$AB_ROOT/boot/hasardos.bootstate"
+printf 'PASS update: A/B prepare, confirm and rollback state transitions\n'

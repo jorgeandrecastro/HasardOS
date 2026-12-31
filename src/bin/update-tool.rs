@@ -5,6 +5,55 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+    A,
+    B,
+}
+
+impl Slot {
+    fn name(self) -> &'static str {
+        match self {
+            Slot::A => "a",
+            Slot::B => "b",
+        }
+    }
+
+    fn other(self) -> Slot {
+        match self {
+            Slot::A => Slot::B,
+            Slot::B => Slot::A,
+        }
+    }
+
+    fn parse(value: &str) -> Result<Slot, String> {
+        match value {
+            "a" => Ok(Slot::A),
+            "b" => Ok(Slot::B),
+            other => Err(format!("invalid slot name: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct BootState {
+    active: String,
+    attempted: Option<String>,
+    confirmed: bool,
+    attempts: u32,
+}
+
+impl BootState {
+    fn initial() -> BootState {
+        BootState {
+            active: "a".to_string(),
+            attempted: None,
+            confirmed: true,
+            attempts: 0,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 struct UpdateManifest {
     update: UpdateInfo,
@@ -24,7 +73,10 @@ fn usage() -> ! {
         "usage:\n\
          update-tool keygen <private.hex> <public.hex>\n\
          update-tool sign <bundle-dir> <private.hex>\n\
-         update-tool verify <bundle-dir> <public.hex>"
+         update-tool verify <bundle-dir> <public.hex>\n\
+         update-tool prepare <root> <bundle-dir>\n\
+         update-tool confirm <root>\n\
+         update-tool rollback <root>"
     );
     std::process::exit(2);
 }
@@ -161,6 +213,106 @@ fn verify(bundle: &Path, public_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn bootstate_path(root: &Path) -> PathBuf {
+    root.join("boot").join("hasardos.bootstate")
+}
+
+fn load_bootstate(root: &Path) -> Result<BootState, String> {
+    let path = bootstate_path(root);
+    let text = fs::read_to_string(&path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            "boot state not found".to_string()
+        } else {
+            format!("cannot read {}: {error}", path.display())
+        }
+    })?;
+    toml::from_str(&text).map_err(|error| format!("invalid boot state {}: {error}", path.display()))
+}
+
+fn save_bootstate(root: &Path, state: &BootState) -> Result<(), String> {
+    let path = bootstate_path(root);
+    fs::create_dir_all(path.parent().unwrap())
+        .map_err(|error| format!("cannot create boot state directory: {error}"))?;
+    let text = toml::to_string(state)
+        .map_err(|error| format!("cannot encode boot state: {error}"))?;
+    let temporary = path.with_extension("bootstate.tmp");
+    fs::write(&temporary, text)
+        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
+    fs::rename(&temporary, &path)
+        .map_err(|error| format!("cannot atomically replace {}: {error}", path.display()))
+}
+
+fn prepare_slot(root: &Path, bundle: &Path) -> Result<(), String> {
+    let mut state = match load_bootstate(root) {
+        Ok(state) => state,
+        Err(error) if error == "boot state not found" => BootState::initial(),
+        Err(error) => return Err(error),
+    };
+
+    let active = Slot::parse(&state.active)?;
+    let target = active.other();
+    let slot_root = root.join("boot").join(format!("slot-{}", target.name()));
+    fs::create_dir_all(&slot_root)
+        .map_err(|error| format!("cannot create {}: {error}", slot_root.display()))?;
+
+    let kernel = bundle.join("kernel");
+    let initramfs = bundle.join("initramfs.cpio.gz");
+    fs::copy(&kernel, slot_root.join("kernel"))
+        .map_err(|error| format!("cannot copy kernel into slot: {error}"))?;
+    fs::copy(&initramfs, slot_root.join("initramfs.cpio.gz"))
+        .map_err(|error| format!("cannot copy initramfs into slot: {error}"))?;
+
+    state.attempted = Some(target.name().to_string());
+    state.confirmed = false;
+    state.attempts = state.attempts.saturating_add(1).min(3);
+    save_bootstate(root, &state)?;
+    println!(
+        "Prepared slot {}; active remains slot {}",
+        target.name(),
+        active.name()
+    );
+    Ok(())
+}
+
+fn confirm_slot(root: &Path) -> Result<(), String> {
+    let mut state = load_bootstate(root)?;
+    let attempted = state
+        .attempted
+        .as_deref()
+        .ok_or_else(|| "no attempted slot to confirm".to_string())?;
+    let slot = Slot::parse(attempted)?;
+    state.active = slot.name().to_string();
+    state.attempted = None;
+    state.confirmed = true;
+    state.attempts = 0;
+    save_bootstate(root, &state)?;
+    println!("Confirmed slot {}", slot.name());
+    Ok(())
+}
+
+fn rollback_slot(root: &Path) -> Result<(), String> {
+    let mut state = load_bootstate(root)?;
+    if state.confirmed {
+        return Ok(());
+    }
+    let attempted = state
+        .attempted
+        .as_deref()
+        .ok_or_else(|| "no attempted slot to rollback".to_string())?;
+    if Slot::parse(attempted)? == Slot::parse(&state.active)? {
+        state.confirmed = true;
+        save_bootstate(root, &state)?;
+        return Ok(());
+    }
+    state.active = state.active.clone();
+    state.attempted = None;
+    state.confirmed = true;
+    state.attempts = 0;
+    save_bootstate(root, &state)?;
+    println!("Rolled back to slot {}", state.active);
+    Ok(())
+}
+
 fn main() {
     let mut args = env::args().skip(1);
     let command = args.next();
@@ -175,6 +327,14 @@ fn main() {
         (Some("keygen"), Some(private), Some(public)) => keygen(&private, &public),
         (Some("sign"), Some(bundle), Some(private)) => sign(&bundle, &private),
         (Some("verify"), Some(bundle), Some(public)) => verify(&bundle, &public),
+        (Some("prepare"), Some(root), Some(bundle)) => {
+            match verify(bundle.as_path(), &root.join("keys/update-public.hex")) {
+                Ok(()) => prepare_slot(&root, bundle.as_path()),
+                Err(error) => Err(error),
+            }
+        }
+        (Some("confirm"), Some(root), None) => confirm_slot(&root),
+        (Some("rollback"), Some(root), None) => rollback_slot(&root),
         _ => usage(),
     };
     if let Err(error) = result {
@@ -246,6 +406,57 @@ release = 1
 
         fs::write(root.join("payload.bin"), b"tampered").unwrap();
         assert!(verify(root, &public).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bootstate_uses_opposite_slot_and_confirms() {
+        let root = Path::new("/tmp/hasardos-ab-state");
+        let bundle = Path::new("/tmp/hasardos-ab-bundle");
+        let _ = fs::remove_dir_all(root);
+        let _ = fs::remove_dir_all(bundle);
+        fs::create_dir_all(root.join("keys")).unwrap();
+        fs::create_dir_all(bundle).unwrap();
+        fs::write(bundle.join("kernel"), b"kernel-a").unwrap();
+        fs::write(bundle.join("initramfs.cpio.gz"), b"initramfs-a").unwrap();
+
+        save_bootstate(root, &BootState::initial()).unwrap();
+        prepare_slot(root, bundle).unwrap();
+
+        let state = load_bootstate(root).unwrap();
+        assert_eq!(state.active, "a");
+        assert_eq!(state.attempted.as_deref(), Some("b"));
+        assert!(!state.confirmed);
+        assert_eq!(state.attempts, 1);
+
+        confirm_slot(root).unwrap();
+        let state = load_bootstate(root).unwrap();
+        assert_eq!(state.active, "b");
+        assert!(state.confirmed);
+        assert_eq!(state.attempted, None);
+
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(bundle).unwrap();
+    }
+
+    #[test]
+    fn rollback_restores_confirmed_active_slot() {
+        let root = Path::new("/tmp/hasardos-ab-rollback");
+        let _ = fs::remove_dir_all(root);
+        fs::create_dir_all(root.join("boot")).unwrap();
+        let mut state = BootState::initial();
+        state.active = "b".to_string();
+        state.attempted = Some("a".to_string());
+        state.confirmed = false;
+        state.attempts = 1;
+        save_bootstate(root, &state).unwrap();
+
+        rollback_slot(root).unwrap();
+        let state = load_bootstate(root).unwrap();
+        assert_eq!(state.active, "b");
+        assert!(state.confirmed);
+        assert_eq!(state.attempted, None);
+
         fs::remove_dir_all(root).unwrap();
     }
 }

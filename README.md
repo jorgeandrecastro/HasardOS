@@ -212,7 +212,9 @@ target/x86_64-unknown-linux-musl/release/update-tool \
 then proves that removing or modifying payload content is rejected.
 
 The private key is never included in the bundle or repository. Atomic A/B slot
-selection and automatic rollback remain separate implementation stages.
+selection is modeled on `/boot/slot-a`, `/boot/slot-b`, and
+`/boot/hasardos.bootstate`. The test tool can prepare, confirm and roll back
+slots; automatic boot selection remains the next implementation stage.
 
 During shutdown, PID 1 sends SIGTERM to every child, waits up to five seconds,
 then sends SIGKILL to children that remain.
