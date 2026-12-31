@@ -251,6 +251,9 @@ cd "$INITRAMFS"
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
 chmod 0755 ./init ./bin/service-test
-python3 "$ROOT_DIR/scripts/make-cpio.py" . "$OUTPUT"
+find . -print0 \
+    | sort -z \
+    | cpio --reproducible --owner=0:0 --null --create --format=newc --quiet \
+    | python3 "$ROOT_DIR/scripts/normalize-cpio.py" - "$OUTPUT"
 
 printf 'Initramfs created: %s\n' "$OUTPUT"
