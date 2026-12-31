@@ -118,6 +118,12 @@ grep -Fq "seccomp-denied" "$ROOT_DIR/build/qemu-seccomp.log"
 printf 'PASS seccomp: allowed service runs and denied syscall kills the service\n'
 
 status=0
+run_scenario abboot 12
+grep -Fq "selected boot slot b" "$ROOT_DIR/build/qemu-abboot.log"
+grep -Fq "boot slot confirmed after stability period" "$ROOT_DIR/build/qemu-abboot.log"
+printf 'PASS abboot: candidate slot b is selected and confirmed after stability\n'
+
+status=0
 run_scenario rtlatency 12
 grep -E "latency count=1000 period_ms=1 avg_us=[0-9]+ max_us=[0-9]+" "$ROOT_DIR/build/qemu-rtlatency.log"
 printf 'PASS latency: service scheduling overshoot measurement completed\n'

@@ -13,6 +13,84 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
+use std::fs;
+
+#[derive(serde::Deserialize)]
+struct BootState {
+    active: String,
+    attempted: Option<String>,
+    confirmed: bool,
+    attempts: u32,
+}
+
+fn boot_select(root: &str) -> Result<String, String> {
+    let path = format!("{root}/boot/hasardos.bootstate");
+    let text = fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read {}: {error}", path))?;
+    let mut state: BootState = toml::from_str(&text)
+        .map_err(|error| format!("invalid {}: {error}", path))?;
+    if state.active != "a" && state.active != "b" {
+        return Err(format!("invalid active slot: {}", state.active));
+    }
+    if let Some(attempted) = &state.attempted {
+        if *attempted != "a" && *attempted != "b" {
+            return Err(format!("invalid attempted slot: {}", attempted));
+        }
+        if !state.confirmed {
+            state.attempts = state.attempts.saturating_add(1).min(3);
+            let text = toml::to_string(&BootStateMirror {
+                active: state.active.clone(),
+                attempted: Some(attempted.clone()),
+                confirmed: false,
+                attempts: state.attempts,
+            })
+            .map_err(|error| format!("cannot encode boot state: {error}"))?;
+            let temporary = format!("{root}/boot/hasardos.bootstate.tmp");
+            fs::write(&temporary, text)
+                .map_err(|error| format!("cannot write boot state: {error}"))?;
+            fs::rename(&temporary, &path)
+                .map_err(|error| format!("cannot replace boot state: {error}"))?;
+            if state.attempts >= 3 {
+                return Ok(state.active);
+            }
+            return Ok(attempted.clone());
+        }
+    }
+    Ok(state.active)
+}
+
+#[derive(serde::Serialize)]
+struct BootStateMirror {
+    active: String,
+    attempted: Option<String>,
+    confirmed: bool,
+    attempts: u32,
+}
+
+fn confirm_selected_slot(root: &str) -> Result<(), String> {
+    let path = format!("{root}/boot/hasardos.bootstate");
+    let text = fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read {}: {error}", path))?;
+    let mut state: BootState = toml::from_str(&text)
+        .map_err(|error| format!("invalid {}: {error}", path))?;
+    if let Some(attempted) = state.attempted.take() {
+        state.active = attempted;
+    }
+    state.confirmed = true;
+    state.attempts = 0;
+    let text = toml::to_string(&BootStateMirror {
+        active: state.active,
+        attempted: state.attempted,
+        confirmed: true,
+        attempts: 0,
+    })
+    .map_err(|error| format!("cannot encode boot state: {error}"))?;
+    let temporary = format!("{root}/boot/hasardos.bootstate.tmp");
+    fs::write(&temporary, text)
+        .map_err(|error| format!("cannot write boot state: {error}"))?;
+    fs::rename(&temporary, &path)
+        .map_err(|error| format!("cannot replace boot state: {error}"))
+}
 
 struct TimerState {
     service: Service,
@@ -44,6 +122,14 @@ fn place_started_service(service: &Service, pid: i32) -> Result<(), String> {
 pub fn run_init() -> i32 {
     println!("HasardOS init: PID 1 started");
     install_shutdown_handlers();
+    let selected_slot = match boot_select("") {
+        Ok(slot) => slot,
+        Err(error) => {
+            eprintln!("HasardOS init: boot state unavailable: {error}");
+            "a".to_string()
+        }
+    };
+    println!("HasardOS init: selected boot slot {}", selected_slot);
     if let Err(error) = mount_cgroup2() {
         eprintln!("HasardOS init: cannot initialize cgroup v2: {error}");
         return 1;
@@ -64,6 +150,8 @@ pub fn run_init() -> i32 {
     let mut timers = BTreeMap::<String, TimerState>::new();
     let mut sockets = BTreeMap::<String, SocketState>::new();
     let booted_at = Instant::now();
+    let confirmation_deadline = booted_at + Duration::from_secs(5);
+    let mut boot_confirmed = false;
 
     if services.iter().any(|service| service.isolation.pid) {
         if let Err(error) = unshare_pid_namespace() {
@@ -348,6 +436,18 @@ pub fn run_init() -> i32 {
                 }
             } else {
                 i += 1;
+            }
+        }
+
+        if !boot_confirmed && Instant::now() >= confirmation_deadline {
+            match confirm_selected_slot("") {
+                Ok(()) => {
+                    boot_confirmed = true;
+                    println!("HasardOS init: boot slot confirmed after stability period");
+                }
+                Err(error) => {
+                    eprintln!("HasardOS init: cannot confirm boot slot: {error}");
+                }
             }
         }
 

@@ -16,6 +16,10 @@ path = "src/bin/service-test.rs"
 name = "update-tool"
 path = "src/bin/update-tool.rs"
 
+[[bin]]
+name = "boot-select"
+path = "src/bin/boot-select.rs"
+
 [dependencies]
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4"

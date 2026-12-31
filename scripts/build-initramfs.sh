@@ -14,6 +14,14 @@ cargo build \
     --bins
 
 mkdir -p "$INITRAMFS"
+mkdir -p "$INITRAMFS/boot"
+if [ ! -f "$INITRAMFS/boot/hasardos.bootstate" ]; then
+cat > "$INITRAMFS/boot/hasardos.bootstate" <<'EOF'
+active = "a"
+confirmed = true
+attempts = 0
+EOF
+fi
 rm -f "$INITRAMFS/init"
 cp "$ROOT_DIR/target/$TARGET/release/init" "$INITRAMFS/init"
 chmod 0755 "$INITRAMFS/init"
@@ -183,6 +191,22 @@ backoff_ms = 100
 [security]
 seccomp = true
 allow = []
+EOF
+;;
+abboot)
+cat > "$INITRAMFS/etc/hasardos/services/test.toml" <<'EOF'
+[service]
+name = "service-test"
+command = "/bin/service-test"
+args = ["hello", "abboot"]
+restart = "never"
+backoff_ms = 100
+EOF
+cat > "$INITRAMFS/boot/hasardos.bootstate" <<'EOF'
+active = "a"
+attempted = "b"
+confirmed = false
+attempts = 1
 EOF
 ;;
 rtlatency)
