@@ -1,4 +1,5 @@
 use super::config::{RestartPolicy, Service};
+use super::network::apply_network;
 use std::collections::BTreeMap;
 use std::ffi::{CString, c_char};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -474,6 +475,17 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
             );
             unsafe {
                 _exit(126);
+            }
+        }
+        if let Some(network) = &service.network {
+            if let Err(error) = apply_network(network) {
+                eprintln!(
+                    "HasardOS init: cannot apply network policy for {}: {}",
+                    service.name, error
+                );
+                unsafe {
+                    _exit(126);
+                }
             }
         }
         if let Err(error) = apply_seccomp(service) {

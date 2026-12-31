@@ -1,5 +1,7 @@
 #[path = "init/cgroup.rs"]
 mod cgroup;
+#[path = "init/network.rs"]
+mod network;
 #[path = "init/config.rs"]
 mod config;
 #[path = "init/process.rs"]

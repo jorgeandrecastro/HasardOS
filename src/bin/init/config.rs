@@ -22,6 +22,36 @@ struct ServiceFile {
     isolation: Option<IsolationDefinition>,
     #[serde(default)]
     security: Option<SecurityDefinition>,
+    #[serde(default)]
+    network: Option<NetworkDefinition>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct NetworkDefinition {
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    interface: Option<String>,
+    #[serde(default)]
+    ipv4: Option<String>,
+    #[serde(default)]
+    prefix: Option<u8>,
+    #[serde(default)]
+    gateway: Option<String>,
+    #[serde(default)]
+    dns: Vec<String>,
+    #[serde(default)]
+    ingress: Vec<NetworkRuleDefinition>,
+    #[serde(default)]
+    egress: Vec<NetworkRuleDefinition>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct NetworkRuleDefinition {
+    protocol: String,
+    port: u16,
+    #[serde(default)]
+    action: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -173,6 +203,25 @@ pub struct SecurityConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct NetworkRuleConfig {
+    pub protocol: String,
+    pub port: u16,
+    pub action: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct NetworkConfig {
+    pub mode: String,
+    pub interface: Option<String>,
+    pub ipv4: Option<String>,
+    pub prefix: Option<u8>,
+    pub gateway: Option<String>,
+    pub dns: Vec<String>,
+    pub ingress: Vec<NetworkRuleConfig>,
+    pub egress: Vec<NetworkRuleConfig>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Service {
     pub name: String,
     pub command: String,
@@ -184,6 +233,7 @@ pub struct Service {
     pub limits: Option<LimitsConfig>,
     pub isolation: IsolationConfig,
     pub security: SecurityConfig,
+    pub network: Option<NetworkConfig>,
 }
 
 pub fn parse_restart(value: &str) -> Result<RestartPolicy, String> {
@@ -375,6 +425,83 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         },
     };
 
+    let network = match file.network.as_ref() {
+        Some(network) => {
+            let mode = if network.mode.is_empty() {
+                "dhcp".to_string()
+            } else {
+                network.mode.to_ascii_lowercase()
+            };
+            if mode != "disabled" && mode != "dhcp" && mode != "static" {
+                return Err(format!("{}: network.mode must be disabled, dhcp or static", path.display()));
+            }
+            if mode == "static" {
+                if network.ipv4.is_none() {
+                    return Err(format!("{}: network.ipv4 is required for static mode", path.display()));
+                }
+                if let Some(prefix) = network.prefix
+                    && !(1..=32).contains(&prefix)
+                {
+                    return Err(format!("{}: network.prefix must be between 1 and 32", path.display()));
+                }
+            }
+
+            let mut ingress = Vec::new();
+            for rule in &network.ingress {
+                let protocol = rule.protocol.to_ascii_lowercase();
+                let action = if rule.action.is_empty() {
+                    "allow".to_string()
+                } else {
+                    rule.action.to_ascii_lowercase()
+                };
+                if protocol != "tcp" && protocol != "udp" {
+                    return Err(format!("{}: network rule protocol must be tcp or udp", path.display()));
+                }
+                if action != "allow" && action != "deny" {
+                    return Err(format!("{}: network rule action must be allow or deny", path.display()));
+                }
+                ingress.push(NetworkRuleConfig {
+                    protocol,
+                    port: rule.port,
+                    action,
+                });
+            }
+
+            let mut egress = Vec::new();
+            for rule in &network.egress {
+                let protocol = rule.protocol.to_ascii_lowercase();
+                let action = if rule.action.is_empty() {
+                    "allow".to_string()
+                } else {
+                    rule.action.to_ascii_lowercase()
+                };
+                if protocol != "tcp" && protocol != "udp" {
+                    return Err(format!("{}: network rule protocol must be tcp or udp", path.display()));
+                }
+                if action != "allow" && action != "deny" {
+                    return Err(format!("{}: network rule action must be allow or deny", path.display()));
+                }
+                egress.push(NetworkRuleConfig {
+                    protocol,
+                    port: rule.port,
+                    action,
+                });
+            }
+
+            Some(NetworkConfig {
+                mode,
+                interface: network.interface.clone(),
+                ipv4: network.ipv4.clone(),
+                prefix: network.prefix,
+                gateway: network.gateway.clone(),
+                dns: network.dns.clone(),
+                ingress,
+                egress,
+            })
+        }
+        None => None,
+    };
+
     Ok(Service {
         name: file.service.name,
         command: file.service.command,
@@ -387,6 +514,7 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         limits,
         isolation,
         security,
+        network,
     })
 }
 
