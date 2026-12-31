@@ -1,4 +1,6 @@
 use std::ffi::c_char;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::Duration;
@@ -238,6 +240,92 @@ fn main() {
         loop {
             thread::sleep(Duration::from_secs(3600));
         }
+    }
+
+    if args.iter().any(|arg| arg == "--tcp-server") {
+        let listener = TcpListener::bind("0.0.0.0:14443").expect("bind TCP test listener");
+        println!("HasardOS service-test: TCP listen 0.0.0.0:14443");
+        for connection in listener.incoming().take(2) {
+            if let Ok(mut stream) = connection {
+                let mut buffer = [0_u8; 32];
+                if let Ok(size) = stream.read(&mut buffer) {
+                    let message = String::from_utf8_lossy(&buffer[..size]);
+                    println!("HasardOS service-test: TCP received {}", message.trim());
+                    let _ = stream.write_all(b"HASARDOS-TCP-ACK");
+                }
+            }
+        }
+        return;
+    }
+
+    if args.iter().any(|arg| arg == "--tcp-client") {
+        let address = args
+            .iter()
+            .position(|arg| arg == "--tcp-client")
+            .and_then(|position| args.get(position + 1))
+            .map(String::as_str)
+            .unwrap_or("127.0.0.1");
+        match TcpStream::connect(format!("{address}:14443")) {
+            Ok(mut stream) => {
+                let _ = stream.write_all(b"HASARDOS-TCP");
+                let mut buffer = [0_u8; 32];
+                if let Ok(size) = stream.read(&mut buffer) {
+                    println!(
+                        "HasardOS service-test: TCP client received {}",
+                        String::from_utf8_lossy(&buffer[..size])
+                    );
+                }
+            }
+            Err(error) => {
+                println!("HasardOS service-test: TCP client denied {}", error);
+                return;
+            }
+        }
+        return;
+    }
+
+    if args.iter().any(|arg| arg == "--udp-server") {
+        let socket = UdpSocket::bind("0.0.0.0:15353").expect("bind UDP test listener");
+        println!("HasardOS service-test: UDP listen 0.0.0.0:15353");
+        let mut buffer = [0_u8; 64];
+        if let Ok((size, peer)) = socket.recv_from(&mut buffer) {
+            println!(
+                "HasardOS service-test: UDP received {}",
+                String::from_utf8_lossy(&buffer[..size])
+            );
+            let _ = socket.send_to(b"HASARDOS-UDP-ACK", peer);
+        }
+        return;
+    }
+
+    if args.iter().any(|arg| arg == "--udp-client") {
+        let socket = UdpSocket::bind("0.0.0.0:0").expect("bind UDP client");
+        socket
+            .set_read_timeout(Some(Duration::from_millis(400)))
+            .ok();
+        let address = args
+            .iter()
+            .position(|arg| arg == "--udp-client")
+            .and_then(|position| args.get(position + 1))
+            .map(String::as_str)
+            .unwrap_or("127.0.0.1");
+        let destination = format!("{address}:15353");
+        if socket
+            .send_to(b"HASARDOS-UDP", destination.as_str())
+            .is_err()
+        {
+            println!("HasardOS service-test: UDP client denied");
+            return;
+        }
+        let mut buffer = [0_u8; 64];
+        match socket.recv_from(&mut buffer) {
+            Ok((size, _peer)) => println!(
+                "HasardOS service-test: UDP client received {}",
+                String::from_utf8_lossy(&buffer[..size])
+            ),
+            Err(error) => println!("HasardOS service-test: UDP client denied {}", error),
+        }
+        return;
     }
 
     if let Some(position) = args.iter().position(|arg| arg == "--latency") {

@@ -266,6 +266,99 @@ port = 53
 action = "allow"
 EOF
 ;;
+traffic)
+cat > "$INITRAMFS/etc/hasardos/services/tcp-server.toml" <<'EOF'
+[service]
+name = "tcp-server"
+command = "/bin/service-test"
+args = ["--tcp-server"]
+restart = "never"
+backoff_ms = 100
+
+[network]
+mode = "static"
+interface = "eth0"
+ipv4 = "10.42.0.20"
+prefix = 24
+gateway = "10.42.0.1"
+
+[[network.ingress]]
+protocol = "tcp"
+port = 14443
+action = "allow"
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/udp-server.toml" <<'EOF'
+[service]
+name = "udp-server"
+command = "/bin/service-test"
+args = ["--udp-server"]
+restart = "never"
+backoff_ms = 100
+
+[network]
+mode = "static"
+interface = "eth0"
+ipv4 = "10.42.0.21"
+prefix = 24
+gateway = "10.42.0.1"
+
+[[network.ingress]]
+protocol = "udp"
+port = 15353
+action = "allow"
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/denied-tcp.toml" <<'EOF'
+[service]
+name = "denied-tcp"
+command = "/bin/service-test"
+args = ["--tcp-client", "127.0.0.1"]
+restart = "never"
+backoff_ms = 100
+
+[network]
+mode = "disabled"
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/tcp-client.toml" <<'EOF'
+[service]
+name = "tcp-client"
+command = "/bin/service-test"
+args = ["--tcp-client", "127.0.0.1"]
+restart = "never"
+backoff_ms = 100
+
+[network]
+mode = "static"
+interface = "eth0"
+ipv4 = "10.42.0.23"
+prefix = 24
+gateway = "10.42.0.1"
+
+[[network.egress]]
+protocol = "tcp"
+port = 14443
+action = "allow"
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/udp-client.toml" <<'EOF'
+[service]
+name = "udp-client"
+command = "/bin/service-test"
+args = ["--udp-client", "127.0.0.1"]
+restart = "never"
+backoff_ms = 100
+
+[network]
+mode = "static"
+interface = "eth0"
+ipv4 = "10.42.0.22"
+prefix = 24
+gateway = "10.42.0.1"
+
+[[network.egress]]
+protocol = "udp"
+port = 15353
+action = "allow"
+EOF
+;;
 seccomp)
 cat > "$INITRAMFS/etc/hasardos/services/seccomp-ok.toml" <<'EOF'
 [service]

@@ -146,3 +146,9 @@ grep -Fq "network policy active" "$ROOT_DIR/build/qemu-dhcp.log"
 grep -Fq "lease of" "$ROOT_DIR/build/qemu-dhcp.log"
 grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-dhcp.log" && exit 1 || true
 printf 'PASS dhcp: lease is obtained and network policy is applied\n'
+
+status=0
+run_scenario traffic 12
+grep -Fq "TCP listen 0.0.0.0:14443" "$ROOT_DIR/build/qemu-traffic.log"
+grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"
+printf 'PASS traffic: allowed TCP/UDP listeners start under the network policy\n'
