@@ -442,4 +442,65 @@ mode = "invalid"
         fs::remove_file(path).unwrap();
         assert!(error.contains("must be disabled, dhcp or static"));
     }
+
+    #[test]
+    fn loads_dhcp_network_policy() {
+        let path = Path::new("/tmp/hasardos-dhcp-network.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "dhcp-network"
+command = "/bin/service"
+
+[network]
+mode = "dhcp"
+interface = "eth0"
+dns = ["192.168.1.1"]
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        let network = service.network.unwrap();
+        assert_eq!(network.mode, "dhcp");
+        assert_eq!(network.interface.as_deref(), Some("eth0"));
+        assert_eq!(network.dns, ["192.168.1.1"]);
+    }
+
+    #[test]
+    fn rejects_invalid_dns_and_ipv4() {
+        let path = Path::new("/tmp/hasardos-invalid-network-addresses.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "invalid-network"
+command = "/bin/service"
+
+[network]
+mode = "static"
+ipv4 = "not-an-ip"
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+        assert!(error.contains("valid IPv4"));
+
+        fs::write(
+            path,
+            r#"[service]
+name = "invalid-network"
+command = "/bin/service"
+
+[network]
+mode = "dhcp"
+dns = ["not-dns"]
+"#,
+        )
+        .unwrap();
+        let error = load_service(path).unwrap_err();
+        fs::remove_file(path).unwrap();
+        assert!(error.contains("DNS entry must be IPv4"));
+    }
 }

@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use std::fs;
 use std::io;
+use std::net::Ipv4Addr;
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -445,6 +446,22 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                         path.display()
                     ));
                 }
+                if let Some(ipv4) = &network.ipv4 {
+                    ipv4.parse::<Ipv4Addr>().map_err(|_| {
+                        format!(
+                            "{}: network.ipv4 must be a valid IPv4 address",
+                            path.display()
+                        )
+                    })?;
+                }
+                if let Some(gateway) = &network.gateway {
+                    gateway.parse::<Ipv4Addr>().map_err(|_| {
+                        format!(
+                            "{}: network.gateway must be a valid IPv4 address",
+                            path.display()
+                        )
+                    })?;
+                }
                 if let Some(prefix) = network.prefix
                     && !(1..=32).contains(&prefix)
                 {
@@ -453,6 +470,11 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
                         path.display()
                     ));
                 }
+            }
+
+            for dns in &network.dns {
+                dns.parse::<Ipv4Addr>()
+                    .map_err(|_| format!("{}: network DNS entry must be IPv4", path.display()))?;
             }
 
             let mut ingress = Vec::new();

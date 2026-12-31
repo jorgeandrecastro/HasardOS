@@ -139,3 +139,9 @@ run_scenario network 12
 grep -Fq "network policy active" "$ROOT_DIR/build/qemu-network.log"
 grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-network.log" && exit 1 || true
 printf 'PASS network: deny-default iptables policy loads from PID 1\n'
+
+status=0
+run_scenario dhcp 12
+grep -Fq "network policy active" "$ROOT_DIR/build/qemu-dhcp.log"
+grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-dhcp.log" && exit 1 || true
+printf 'PASS dhcp: network TOML loads and policy is applied\n'

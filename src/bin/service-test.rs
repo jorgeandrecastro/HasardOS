@@ -232,6 +232,9 @@ fn main() {
 
     if args.iter().any(|arg| arg == "--network-policy") {
         println!("HasardOS service-test: network deny-default policy active");
+        if let Ok(dhcp) = std::fs::read_to_string("/run/hasardos/dhcp.env") {
+            println!("HasardOS service-test: dhcp={}", dhcp.replace('\n', ";"));
+        }
         loop {
             thread::sleep(Duration::from_secs(3600));
         }

@@ -64,6 +64,13 @@ case "$1" in
     bound|renew)
         /bin/busybox ip addr add "$ip/$mask" dev "$interface"
         [ -n "${router:-}" ] && /bin/busybox ip route add default via "$router"
+        : > /run/hasardos/dhcp.env
+        printf 'ip=%s/%s\ninterface=%s\n' "$ip" "$mask" "$interface" > /run/hasardos/dhcp.env
+        [ -n "${router:-}" ] && printf 'gateway=%s\n' "$router" >> /run/hasardos/dhcp.env
+        : > /etc/resolv.conf
+        for dns_server in $dns; do
+            printf 'nameserver %s\n' "$dns_server" >> /etc/resolv.conf
+        done
         ;;
     deconfig)
         /bin/busybox ip addr flush dev "$interface"
@@ -230,6 +237,31 @@ action = "allow"
 
 [[network.egress]]
 protocol = "tcp"
+port = 53
+action = "allow"
+EOF
+;;
+dhcp)
+cat > "$INITRAMFS/etc/hasardos/services/dhcp-test.toml" <<'EOF'
+[service]
+name = "dhcp-test"
+command = "/bin/service-test"
+args = ["--network-policy"]
+restart = "never"
+backoff_ms = 100
+
+[network]
+mode = "dhcp"
+interface = "eth0"
+dns = ["10.0.2.3"]
+
+[[network.ingress]]
+protocol = "tcp"
+port = 443
+action = "allow"
+
+[[network.egress]]
+protocol = "udp"
 port = 53
 action = "allow"
 EOF
