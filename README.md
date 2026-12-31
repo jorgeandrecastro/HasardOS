@@ -157,6 +157,9 @@ IP configuration and DHCP are handled through BusyBox. A deny-default iptables
 policy is applied after address configuration. Static and DHCP address formats
 are validated before PID 1 applies network state.
 
+TCP/UDP traffic is exercised in QEMU. Allowed TCP and UDP ports receive ACK
+responses; a TCP client without an allow rule is refused or filtered.
+
 ## Wakes
 
 Periodic timer:

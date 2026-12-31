@@ -151,4 +151,7 @@ status=0
 run_scenario traffic 12
 grep -Fq "TCP listen 0.0.0.0:14443" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"
-printf 'PASS traffic: allowed TCP/UDP listeners start under the network policy\n'
+grep -Fq "TCP client received HASARDOS-TCP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
+grep -Fq "UDP client received HASARDOS-UDP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
+grep -Fq "TCP client denied/filtered" "$ROOT_DIR/build/qemu-traffic.log"
+printf 'PASS traffic: allowed TCP/UDP work and denied TCP is filtered\n'

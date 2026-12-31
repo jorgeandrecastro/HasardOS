@@ -277,7 +277,10 @@ fn main() {
                 }
             }
             Err(error) => {
-                println!("HasardOS service-test: TCP client denied {}", error);
+                println!(
+                    "HasardOS service-test: TCP client denied/filtered {}",
+                    error
+                );
                 return;
             }
         }
@@ -301,7 +304,7 @@ fn main() {
     if args.iter().any(|arg| arg == "--udp-client") {
         let socket = UdpSocket::bind("0.0.0.0:0").expect("bind UDP client");
         socket
-            .set_read_timeout(Some(Duration::from_millis(400)))
+            .set_read_timeout(Some(Duration::from_millis(1500)))
             .ok();
         let address = args
             .iter()
