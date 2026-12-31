@@ -245,7 +245,19 @@ fn main() {
     if args.iter().any(|arg| arg == "--storage-write") {
         let marker = "/data/hasardos-storage-test.txt";
         match std::fs::write(marker, b"HasardOS persistent storage\n") {
-            Ok(()) => println!("HasardOS service-test: storage marker written"),
+            Ok(()) => {
+                unsafe extern "C" {
+                    fn sync() -> i32;
+                }
+                unsafe {
+                    let _ = sync();
+                }
+                thread::sleep(Duration::from_millis(250));
+                unsafe {
+                    let _ = sync();
+                }
+                println!("HasardOS service-test: storage marker written");
+            }
             Err(error) => {
                 println!(
                     "HasardOS service-test: storage marker write failed {}",
