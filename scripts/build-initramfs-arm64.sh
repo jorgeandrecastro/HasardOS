@@ -17,6 +17,10 @@ rm -f "$INITRAMFS/init" "$INITRAMFS/bin/service-test" "$INITRAMFS/bin/hasardos"
 cp "$ROOT_DIR/target/$TARGET/release/init" "$INITRAMFS/init"
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
 cp "$ROOT_DIR/target/$TARGET/release/hasardos" "$INITRAMFS/bin/hasardos"
+aarch64-linux-gnu-strip --strip-all \
+    "$INITRAMFS/init" \
+    "$INITRAMFS/bin/service-test" \
+    "$INITRAMFS/bin/hasardos"
 chmod 0755 "$INITRAMFS/init" "$INITRAMFS/bin/service-test" "$INITRAMFS/bin/hasardos"
 
 rm -f "$INITRAMFS/etc/hasardos/services/"*.toml

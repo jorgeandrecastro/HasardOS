@@ -53,15 +53,19 @@ Initial automated output should include at least:
 Measured by `scripts/measure-image.sh` from the current x86_64 release
 artifacts:
 
-- Linux kernel: 13,603,840 bytes (13.0 MiB);
-- compressed initramfs: 4,719,210 bytes (4.50 MiB);
-- boot system total: 18,323,050 bytes (17.48 MiB);
-- uncompressed initramfs: 12,045,748 bytes (11.49 MiB);
+- Linux kernel: 13,612,032 bytes (12.98 MiB);
+- compressed initramfs: 4,604,902 bytes (4.39 MiB);
+- boot system total: 18,216,934 bytes (17.37 MiB);
+- uncompressed initramfs: 11,437,636 bytes (10.91 MiB);
 - raw image logical size: 536,870,912 bytes (512 MiB);
-- raw image allocated on the host: 56,164,352 bytes (53.56 MiB);
-- QCOW2 file: 52,953,088 bytes (50.50 MiB);
-- QCOW2 allocated on the host: 52,895,744 bytes (50.45 MiB);
-- downloadable test bundle: 40,017,396 bytes (38.16 MiB).
+- raw image allocated on the host: 55,951,360 bytes (53.36 MiB);
+- QCOW2 file: 52,559,872 bytes (50.12 MiB);
+- QCOW2 allocated on the host: 52,502,528 bytes (50.07 MiB);
+- downloadable test bundle: 39,805,714 bytes (37.96 MiB).
+
+The x86_64 and aarch64 initramfs copies of `init`, `service-test` and
+`hasardos` are stripped with their architecture's `strip` tool. The unstripped
+development binaries remain in `target/` for diagnostics.
 
 The 512 MiB value is disk capacity, not consumed space. The bootable operating
 system payload is the kernel plus compressed initramfs. The sparse raw image

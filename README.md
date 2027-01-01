@@ -481,8 +481,9 @@ The primary test artifact is `HasardOS-x86_64.qcow2`. The raw fallback is
 `hasardos.img`; both are 512 MiB BIOS/GRUB disks.
 
 The disk capacity is not the occupied footprint. The current bootable system
-is about 17.5 MiB compressed (kernel + initramfs), the QCOW2 image occupies
-about 50 MiB on the host, and the downloadable test bundle is about 38 MiB.
+is about 17.37 MiB compressed (kernel + initramfs), the QCOW2 image occupies
+about 50.07 MiB on the host, and the downloadable test bundle is about
+37.96 MiB.
 Run `./scripts/measure-image.sh` to refresh the exact byte counts.
 
 ## Release gate

@@ -22,6 +22,7 @@ attempts = 0
 EOF
 rm -f "$INITRAMFS/init"
 cp "$ROOT_DIR/target/$TARGET/release/init" "$INITRAMFS/init"
+strip --strip-all "$INITRAMFS/init"
 chmod 0755 "$INITRAMFS/init"
 
 mkdir -p "$INITRAMFS/bin" "$INITRAMFS/etc/hasardos/services"
@@ -29,8 +30,10 @@ mkdir -p "$INITRAMFS/run/hasardos"
 rm -f "$INITRAMFS/etc/hasardos/services/"*.toml
 rm -f "$INITRAMFS/etc/hasardos/watchdog.toml"
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
+strip --strip-all "$INITRAMFS/bin/service-test"
 chmod 0755 "$INITRAMFS/bin/service-test"
 cp "$ROOT_DIR/target/$TARGET/release/hasardos" "$INITRAMFS/bin/hasardos"
+strip --strip-all "$INITRAMFS/bin/hasardos"
 chmod 0755 "$INITRAMFS/bin/hasardos"
 
 mkdir -p "$INITRAMFS/bin" "$INITRAMFS/usr/sbin" "$INITRAMFS/lib" "$INITRAMFS/lib64"

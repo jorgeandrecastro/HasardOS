@@ -20,6 +20,20 @@ case "$(file "$INIT")" in
         exit 1
         ;;
 esac
+if file "$INIT" | grep -Fq "with debug_info"; then
+    printf 'Initramfs init still contains debug information.\n' >&2
+    exit 1
+fi
+if readelf -S "$INIT" | grep -Eq '\\.(symtab|debug_)'; then
+    printf 'Initramfs init still contains symbols or debug sections.\n' >&2
+    exit 1
+fi
+for binary in service-test hasardos; do
+    if readelf -S "$ROOT_DIR/build/initramfs/bin/$binary" | grep -Eq '\\.(symtab|debug_)'; then
+        printf 'Initramfs %s still contains symbols or debug sections.\n' "$binary" >&2
+        exit 1
+    fi
+done
 
 gzip -t "$ROOT_DIR/build/initramfs.cpio.gz"
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'init'

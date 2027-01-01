@@ -24,6 +24,14 @@ for binary in init service-test hasardos; do
         *) printf 'Binary is not static: %s\n' "$description" >&2; exit 1 ;;
     esac
 done
+for binary in init bin/service-test bin/hasardos; do
+    if aarch64-linux-gnu-readelf -S "$ROOT_DIR/build/initramfs-arm64/$binary" |
+        grep -Eq '\\.(symtab|debug_)'
+    then
+        printf 'ARM64 initramfs %s still contains symbols or debug sections.\n' "$binary" >&2
+        exit 1
+    fi
+done
 
 KERNEL=${KERNEL:-"$ROOT_DIR/kernel/Image"}
 if [ ! -f "$KERNEL" ]; then
