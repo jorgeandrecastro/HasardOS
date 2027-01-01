@@ -27,6 +27,7 @@ chmod 0755 "$INITRAMFS/init"
 mkdir -p "$INITRAMFS/bin" "$INITRAMFS/etc/hasardos/services"
 mkdir -p "$INITRAMFS/run/hasardos"
 rm -f "$INITRAMFS/etc/hasardos/services/"*.toml
+rm -f "$INITRAMFS/etc/hasardos/watchdog.toml"
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
 chmod 0755 "$INITRAMFS/bin/service-test"
 cp "$ROOT_DIR/target/$TARGET/release/hasardos" "$INITRAMFS/bin/hasardos"
@@ -101,6 +102,23 @@ backoff_ms = 250
 initial_ms = 1000
 interval_ms = 2000
 one_shot = false
+EOF
+;;
+watchdog)
+mkdir -p "$INITRAMFS/etc/hasardos"
+cat > "$INITRAMFS/etc/hasardos/watchdog.toml" <<'EOF'
+[watchdog]
+enabled = true
+timeout_seconds = 4
+kick_interval_ms = 500
+device = "/dev/watchdog0"
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/watchdog-test.toml" <<'EOF'
+[service]
+name = "watchdog-test"
+command = "/bin/service-test"
+restart = "never"
+backoff_ms = 100
 EOF
 ;;
 shutdown)

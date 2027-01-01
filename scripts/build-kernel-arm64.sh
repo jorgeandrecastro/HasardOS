@@ -41,6 +41,7 @@ make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" defconfig
     --enable VIRTIO_BLK \
     --enable BRIDGE \
     --enable VETH \
+    --enable SOFT_WATCHDOG \
     --enable CGROUPS \
     --enable CGROUP_PIDS \
     --enable CGROUP_SCHED \

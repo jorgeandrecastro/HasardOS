@@ -161,6 +161,12 @@ grep -Fq "started storage-b" "$ROOT_DIR/build/qemu-storage-conflict.log" && exit
 printf 'PASS storage: conflicting declarations are rejected before service start\n'
 
 status=0
+run_scenario watchdog 10
+grep -Fq "watchdog active, feed every 500 ms" "$ROOT_DIR/build/qemu-watchdog.log"
+grep -Fq "cannot initialize watchdog" "$ROOT_DIR/build/qemu-watchdog.log" && exit 1 || true
+printf 'PASS watchdog: softdog is opened and fed by PID 1\n'
+
+status=0
 run_scenario logs 12
 grep -Fq "HasardOS demo: service logs readable" "$ROOT_DIR/build/qemu-logs.log"
 grep -Fq "HasardOS demo: service log rotation verified" "$ROOT_DIR/build/qemu-logs.log"

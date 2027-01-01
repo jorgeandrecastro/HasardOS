@@ -16,6 +16,8 @@ mod status;
 mod storage;
 #[path = "init/supervisor.rs"]
 mod supervisor;
+#[path = "init/watchdog.rs"]
+mod watchdog;
 
 #[cfg(test)]
 fn init_message() -> &'static str {

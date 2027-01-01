@@ -55,6 +55,7 @@ make ARCH="$ARCH" defconfig
     --enable VIRTIO_BLK \
     --enable BRIDGE \
     --enable VETH \
+    --enable SOFT_WATCHDOG \
     --enable CGROUPS \
     --enable CGROUP_PIDS \
     --enable CGROUP_SCHED \

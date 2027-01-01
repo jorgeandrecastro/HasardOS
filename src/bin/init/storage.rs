@@ -23,21 +23,9 @@ pub struct MountedStorage {
     pub readonly: bool,
 }
 
-pub fn mount_boot_partition() -> Result<Option<MountedStorage>, String> {
-    let command_line = fs::read_to_string("/proc/cmdline")
-        .map_err(|error| format!("cannot read kernel command line: {error}"))?;
-    let Some(device) = command_line
-        .split_whitespace()
-        .find_map(|argument| argument.strip_prefix("hasardos.boot_device="))
-    else {
-        return Ok(None);
-    };
-    if !device.starts_with("/dev/") {
-        return Err("hasardos.boot_device must be an absolute /dev path".to_string());
-    }
-
-    fs::create_dir_all("/dev").map_err(|error| format!("cannot create /dev: {error}"))?;
-    // SAFETY: the static mount operands remain valid for the duration of mount().
+pub fn ensure_devtmpfs() -> Result<(), String> {
+    std::fs::create_dir_all("/dev").map_err(|error| format!("cannot create /dev: {error}"))?;
+    // SAFETY: all devtmpfs mount operands are static C strings.
     let dev_mounted = unsafe {
         mount(
             c"devtmpfs".as_ptr(),
@@ -53,6 +41,23 @@ pub fn mount_boot_partition() -> Result<Option<MountedStorage>, String> {
             return Err(format!("cannot mount devtmpfs: {error}"));
         }
     }
+    Ok(())
+}
+
+pub fn mount_boot_partition() -> Result<Option<MountedStorage>, String> {
+    let command_line = fs::read_to_string("/proc/cmdline")
+        .map_err(|error| format!("cannot read kernel command line: {error}"))?;
+    let Some(device) = command_line
+        .split_whitespace()
+        .find_map(|argument| argument.strip_prefix("hasardos.boot_device="))
+    else {
+        return Ok(None);
+    };
+    if !device.starts_with("/dev/") {
+        return Err("hasardos.boot_device must be an absolute /dev path".to_string());
+    }
+
+    ensure_devtmpfs()?;
 
     let device = CString::new(device).map_err(|_| "NUL in boot device".to_string())?;
     fs::create_dir_all("/rootfs")
@@ -82,22 +87,7 @@ pub fn mount_boot_partition() -> Result<Option<MountedStorage>, String> {
 }
 
 pub fn apply_storage(config: &StorageConfig) -> Result<MountedStorage, String> {
-    std::fs::create_dir_all("/dev").map_err(|error| format!("cannot create /dev: {error}"))?;
-    let dev_mounted = unsafe {
-        mount(
-            c"devtmpfs".as_ptr(),
-            c"/dev".as_ptr(),
-            c"devtmpfs".as_ptr(),
-            0,
-            std::ptr::null(),
-        )
-    };
-    if dev_mounted < 0 {
-        let error = std::io::Error::last_os_error();
-        if error.raw_os_error() != Some(17) {
-            return Err(format!("cannot mount devtmpfs: {error}"));
-        }
-    }
+    ensure_devtmpfs()?;
 
     let device = config
         .data_device

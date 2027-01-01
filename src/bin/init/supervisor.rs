@@ -7,6 +7,7 @@ use super::process::{
 };
 use super::socket::{close_socket, consume_stream_connection, create_socket, socket_has_event};
 use super::storage::{MountedStorage, apply_storage, mount_boot_partition, unmount_storage};
+use super::watchdog;
 use crate::bootstate::{self, BootState};
 use crate::status::{self, ServiceStatus, StatusSnapshot};
 use std::collections::BTreeMap;
@@ -265,6 +266,26 @@ pub fn run_init() -> i32 {
             }
         };
 
+    let watchdog = match watchdog::open() {
+        Ok(watchdog) => watchdog,
+        Err(error) => {
+            eprintln!("HasardOS init: cannot initialize watchdog: {error}");
+            shutdown_storage(&mounted_storage);
+            return 1;
+        }
+    };
+    if let Some(watchdog) = &watchdog {
+        if let Err(error) = watchdog.kick() {
+            eprintln!("HasardOS init: cannot arm watchdog: {error}");
+            shutdown_storage(&mounted_storage);
+            return 1;
+        }
+        println!(
+            "HasardOS init: watchdog active, feed every {} ms",
+            watchdog.kick_interval_ms
+        );
+    }
+
     for (index, service) in services.iter().enumerate() {
         let Some(storage) = &service.storage else {
             continue;
@@ -380,6 +401,9 @@ pub fn run_init() -> i32 {
     let mut sockets = BTreeMap::<String, SocketState>::new();
     let confirmation_deadline = booted_at + Duration::from_secs(5);
     let mut next_metrics_at = booted_at + Duration::from_secs(1);
+    let mut next_watchdog_kick = watchdog
+        .as_ref()
+        .and_then(|device| booted_at.checked_add(Duration::from_millis(device.kick_interval_ms)));
     let mut boot_confirmed = false;
 
     if services.iter().any(|service| service.isolation.pid)
@@ -784,6 +808,17 @@ pub fn run_init() -> i32 {
             next_metrics_at = Instant::now() + Duration::from_secs(1);
         }
 
+        if let Some(device) = &watchdog
+            && next_watchdog_kick.is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            if let Err(error) = device.kick() {
+                eprintln!("HasardOS init: watchdog feed failed: {error}");
+                return 1;
+            }
+            next_watchdog_kick =
+                Instant::now().checked_add(Duration::from_millis(device.kick_interval_ms));
+        }
+
         if !boot_confirmed && Instant::now() >= confirmation_deadline {
             match confirm_selected_slot(boot_root, &selected_slot) {
                 Ok(()) => {
@@ -835,6 +870,11 @@ pub fn run_init() -> i32 {
     }
     for socket in sockets.values() {
         close_socket(socket.listener_fd, &socket.config.path);
+    }
+    if let Some(device) = watchdog
+        && let Err(error) = device.close()
+    {
+        eprintln!("HasardOS init: cannot close watchdog cleanly: {error}");
     }
     let shutdown_failed = !shutdown_storage(&mounted_storage);
     retry_queue.clear();

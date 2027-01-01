@@ -441,6 +441,24 @@ Read logs through the same read-only utility:
 Log files are synchronized and unmounted as part of the normal storage
 shutdown path.
 
+## Watchdog
+
+Watchdog use is opt-in:
+
+```toml
+[watchdog]
+enabled = true
+timeout_seconds = 10
+kick_interval_ms = 1000
+device = "/dev/watchdog0"
+```
+
+PID 1 opens the configured Linux watchdog before starting services and feeds
+it from the supervisor loop. Invalid configuration, an unavailable device or a
+failed feed is fatal. The interface works with hardware watchdog drivers and
+is tested in QEMU with the built-in softdog driver. It is not a health check
+for individual services; it detects a stalled PID 1 event loop.
+
 Press `Ctrl-A`, then `X`, to leave QEMU.
 
 Download `HasardOS-x86_64-test.tar.zst`, extract it and run:
