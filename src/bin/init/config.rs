@@ -614,13 +614,24 @@ pub fn load_services(directory: &Path) -> Result<Vec<Service>, String> {
         .map_err(|error| error.to_string())?;
     entries.sort_by_key(|entry| entry.path());
 
-    let mut services = Vec::new();
+    let mut services = Vec::<Service>::new();
     for entry in entries {
         let path = entry.path();
         if path.extension().and_then(|extension| extension.to_str()) != Some("toml") {
             continue;
         }
-        services.push(load_service(&path)?);
+        let service = load_service(&path)?;
+        if services
+            .iter()
+            .any(|existing| existing.name == service.name)
+        {
+            return Err(format!(
+                "duplicate service name {} in {}",
+                service.name,
+                path.display()
+            ));
+        }
+        services.push(service);
     }
     Ok(services)
 }

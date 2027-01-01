@@ -19,6 +19,9 @@ grep -Fq "=== HasardOS alpha demo ===" "$LOG"
 grep -Fq "HasardOS init: started welcome" "$LOG"
 grep -Fq "HasardOS init: timer wake started heartbeat" "$LOG"
 grep -Fq "HasardOS demo: timer heartbeat" "$LOG"
+grep -Fq "HasardOS boot slot: a" "$LOG"
+grep -Fq "welcome" "$LOG"
+grep -Fq "heartbeat" "$LOG"
 if grep -Fq "intentional exit" "$LOG"; then
     printf 'Default VM unexpectedly runs a crash test\n' >&2
     exit 1

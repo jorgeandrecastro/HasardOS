@@ -53,7 +53,16 @@ fn main() {
     }
 
     if args.iter().any(|arg| arg == "--demo-heartbeat") {
+        thread::sleep(Duration::from_millis(100));
         println!("HasardOS demo: timer heartbeat");
+        match std::process::Command::new("/bin/hasardos")
+            .arg("status")
+            .status()
+        {
+            Ok(status) if status.success() => {}
+            Ok(status) => eprintln!("HasardOS demo: status command exited with {status}"),
+            Err(error) => eprintln!("HasardOS demo: cannot run status command: {error}"),
+        }
         return;
     }
 

@@ -13,10 +13,11 @@ cargo build \
     --bins
 
 mkdir -p "$INITRAMFS/bin" "$INITRAMFS/etc/hasardos/services" "$INITRAMFS/run/hasardos"
-rm -f "$INITRAMFS/init" "$INITRAMFS/bin/service-test"
+rm -f "$INITRAMFS/init" "$INITRAMFS/bin/service-test" "$INITRAMFS/bin/hasardos"
 cp "$ROOT_DIR/target/$TARGET/release/init" "$INITRAMFS/init"
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
-chmod 0755 "$INITRAMFS/init" "$INITRAMFS/bin/service-test"
+cp "$ROOT_DIR/target/$TARGET/release/hasardos" "$INITRAMFS/bin/hasardos"
+chmod 0755 "$INITRAMFS/init" "$INITRAMFS/bin/service-test" "$INITRAMFS/bin/hasardos"
 
 rm -f "$INITRAMFS/etc/hasardos/services/"*.toml
 cat > "$INITRAMFS/etc/hasardos/services/test.toml" <<'EOF'

@@ -12,7 +12,7 @@ cargo build \
 
 "$ROOT_DIR/scripts/build-initramfs-arm64.sh" >/dev/null
 
-for binary in init service-test; do
+for binary in init service-test hasardos; do
     description=$(file "$ROOT_DIR/target/$TARGET/release/$binary")
     printf '%s: %s\n' "$binary" "$description"
     case "$description" in

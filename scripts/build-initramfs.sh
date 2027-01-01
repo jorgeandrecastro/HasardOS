@@ -29,6 +29,8 @@ mkdir -p "$INITRAMFS/run/hasardos"
 rm -f "$INITRAMFS/etc/hasardos/services/"*.toml
 cp "$ROOT_DIR/target/$TARGET/release/service-test" "$INITRAMFS/bin/service-test"
 chmod 0755 "$INITRAMFS/bin/service-test"
+cp "$ROOT_DIR/target/$TARGET/release/hasardos" "$INITRAMFS/bin/hasardos"
+chmod 0755 "$INITRAMFS/bin/hasardos"
 
 mkdir -p "$INITRAMFS/bin" "$INITRAMFS/usr/sbin" "$INITRAMFS/lib" "$INITRAMFS/lib64"
 cp /usr/bin/busybox "$INITRAMFS/bin/busybox"
@@ -513,7 +515,7 @@ esac
 cd "$INITRAMFS"
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
-chmod 0755 ./init ./bin/service-test ./bin/busybox ./sbin/iptables ./usr/share/udhcpc/default.script ./lib64/ld-linux-x86-64.so.2
+chmod 0755 ./init ./bin/service-test ./bin/hasardos ./bin/busybox ./sbin/iptables ./usr/share/udhcpc/default.script ./lib64/ld-linux-x86-64.so.2
 find . -print0 \
     | sort -z \
     | cpio --reproducible --owner=0:0 --null --create --format=newc --quiet \

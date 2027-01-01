@@ -10,6 +10,8 @@ mod network;
 mod process;
 #[path = "init/socket.rs"]
 mod socket;
+#[path = "../status.rs"]
+mod status;
 #[path = "init/storage.rs"]
 mod storage;
 #[path = "init/supervisor.rs"]
@@ -27,7 +29,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use config::{RestartPolicy, load_service, parse_restart};
+    use config::{RestartPolicy, load_service, load_services, parse_restart};
     use process::{backoff_duration, should_restart};
     use std::fs;
     use std::path::Path;
@@ -36,6 +38,24 @@ mod tests {
     #[test]
     fn init_message_identifies_pid_one() {
         assert_eq!(init_message(), "HasardOS init: PID 1 started");
+    }
+
+    #[test]
+    fn rejects_duplicate_service_names() {
+        let directory = Path::new("/tmp/hasardos-duplicate-services");
+        let _ = fs::remove_dir_all(directory);
+        fs::create_dir_all(directory).unwrap();
+        let definition = r#"[service]
+name = "duplicate"
+command = "/bin/service-test"
+restart = "never"
+backoff_ms = 100
+"#;
+        fs::write(directory.join("a.toml"), definition).unwrap();
+        fs::write(directory.join("b.toml"), definition).unwrap();
+        let error = load_services(directory).unwrap_err();
+        assert!(error.contains("duplicate service name duplicate"));
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

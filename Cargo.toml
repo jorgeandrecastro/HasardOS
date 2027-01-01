@@ -20,6 +20,10 @@ path = "src/bin/update-tool.rs"
 name = "boot-select"
 path = "src/bin/boot-select.rs"
 
+[[bin]]
+name = "hasardos"
+path = "src/bin/hasardos.rs"
+
 [dependencies]
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4"

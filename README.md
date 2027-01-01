@@ -399,6 +399,17 @@ The default boot is intentionally small but visible:
 - no crash/restart-loop service is included in release images;
 - QEMU console output shows the PID 1 decisions and service wake events.
 
+The default demo also prints the read-only service status through:
+
+```sh
+/bin/hasardos status
+```
+
+PID 1 atomically publishes `/run/hasardos/status.toml`. The command reports the
+selected boot slot and each service's state, PID, restart count and last exit
+code. Only `status` is accepted; the command does not start, stop or reconfigure
+services and no interactive shell is included.
+
 Press `Ctrl-A`, then `X`, to leave QEMU.
 
 Download `HasardOS-x86_64-test.tar.zst`, extract it and run:

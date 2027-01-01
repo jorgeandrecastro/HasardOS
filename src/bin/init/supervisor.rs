@@ -8,6 +8,7 @@ use super::process::{
 use super::socket::{close_socket, consume_stream_connection, create_socket, socket_has_event};
 use super::storage::{MountedStorage, apply_storage, mount_boot_partition, unmount_storage};
 use crate::bootstate::{self, BootState};
+use crate::status::{self, ServiceStatus, StatusSnapshot};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -131,6 +132,40 @@ fn shutdown_storage(mounted_storage: &[MountedStorage]) -> bool {
     success
 }
 
+fn publish_status(slot: &str, services: &BTreeMap<String, ServiceStatus>) {
+    let snapshot = StatusSnapshot {
+        boot_slot: slot.to_string(),
+        services: services.values().cloned().collect(),
+    };
+    if let Err(error) = status::save(&snapshot) {
+        eprintln!("HasardOS init: cannot publish service status: {error}");
+    }
+}
+
+fn set_service_status(
+    statuses: &mut BTreeMap<String, ServiceStatus>,
+    slot: &str,
+    name: &str,
+    state: &str,
+    pid: Option<i32>,
+    exit_code: Option<i32>,
+    restart: bool,
+) {
+    let Some(status) = statuses.get_mut(name) else {
+        eprintln!("HasardOS init: status unavailable for unknown service {name}");
+        return;
+    };
+    status.state = state.to_string();
+    status.pid = pid;
+    if let Some(code) = exit_code {
+        status.last_exit = Some(code);
+    }
+    if restart {
+        status.restarts = status.restarts.saturating_add(1);
+    }
+    publish_status(slot, statuses);
+}
+
 pub fn run_init() -> i32 {
     println!("HasardOS init: PID 1 started");
     install_shutdown_handlers();
@@ -249,6 +284,26 @@ pub fn run_init() -> i32 {
         }
     }
 
+    let mut service_statuses = BTreeMap::<String, ServiceStatus>::new();
+    for service in &services {
+        let state = if service.timer.is_some() || service.socket.is_some() {
+            "sleeping"
+        } else {
+            "starting"
+        };
+        service_statuses.insert(
+            service.name.clone(),
+            ServiceStatus {
+                name: service.name.clone(),
+                state: state.to_string(),
+                pid: None,
+                restarts: 0,
+                last_exit: None,
+            },
+        );
+    }
+    publish_status(&selected_slot, &service_statuses);
+
     let mut running = BTreeMap::<i32, RunningService>::new();
     let mut retry_queue = Vec::<RunningService>::new();
     let mut timers = BTreeMap::<String, TimerState>::new();
@@ -305,6 +360,7 @@ pub fn run_init() -> i32 {
         }
         match spawn(&service) {
             Ok(pid) => {
+                let service_name = service.name.clone();
                 println!("HasardOS init: started {} (pid {})", service.name, pid);
                 if let Err(error) = place_started_service(&service, pid) {
                     eprintln!(
@@ -321,8 +377,28 @@ pub fn run_init() -> i32 {
                         retry_at: None,
                     },
                 );
+                set_service_status(
+                    &mut service_statuses,
+                    &selected_slot,
+                    &service_name,
+                    "running",
+                    Some(pid),
+                    None,
+                    false,
+                );
             }
-            Err(error) => eprintln!("HasardOS init: cannot start {}: {}", service.name, error),
+            Err(error) => {
+                eprintln!("HasardOS init: cannot start {}: {}", service.name, error);
+                set_service_status(
+                    &mut service_statuses,
+                    &selected_slot,
+                    &service.name,
+                    "failed",
+                    None,
+                    None,
+                    false,
+                );
+            }
         }
     }
 
@@ -348,11 +424,44 @@ pub fn run_init() -> i32 {
                     );
                     entry.retry_at = Some(Instant::now() + delay);
                     retry_queue.push(entry);
+                    set_service_status(
+                        &mut service_statuses,
+                        &selected_slot,
+                        &name,
+                        "restart-pending",
+                        None,
+                        Some(exit_code(status)),
+                        true,
+                    );
                 } else if timers.get(&name).is_some_and(|timer| timer.wake_pending)
                     || sockets.get(&name).is_some_and(|socket| socket.wake_pending)
                 {
                     entry.retry_at = Some(Instant::now());
                     retry_queue.push(entry);
+                    set_service_status(
+                        &mut service_statuses,
+                        &selected_slot,
+                        &name,
+                        "wake-pending",
+                        None,
+                        Some(exit_code(status)),
+                        false,
+                    );
+                } else {
+                    let state = if timers.contains_key(&name) || sockets.contains_key(&name) {
+                        "sleeping"
+                    } else {
+                        "stopped"
+                    };
+                    set_service_status(
+                        &mut service_statuses,
+                        &selected_slot,
+                        &name,
+                        state,
+                        None,
+                        Some(exit_code(status)),
+                        false,
+                    );
                 }
             } else {
                 println!(
@@ -403,6 +512,15 @@ pub fn run_init() -> i32 {
                                 retry_at: None,
                             },
                         );
+                        set_service_status(
+                            &mut service_statuses,
+                            &selected_slot,
+                            &name,
+                            "running",
+                            Some(pid),
+                            None,
+                            false,
+                        );
                         if let Some(socket) = sockets.get_mut(&name) {
                             socket.wake_pending = false;
                         }
@@ -411,6 +529,15 @@ pub fn run_init() -> i32 {
                         eprintln!(
                             "HasardOS init: socket wake could not start {}: {}",
                             name, error
+                        );
+                        set_service_status(
+                            &mut service_statuses,
+                            &selected_slot,
+                            &name,
+                            "failed",
+                            None,
+                            None,
+                            false,
                         );
                     }
                 }
@@ -463,6 +590,15 @@ pub fn run_init() -> i32 {
                                 retry_at: None,
                             },
                         );
+                        set_service_status(
+                            &mut service_statuses,
+                            &selected_slot,
+                            &name,
+                            "running",
+                            Some(pid),
+                            None,
+                            false,
+                        );
                         if let Some(timer) = timers.get_mut(&name) {
                             timer.wake_pending = false;
                         }
@@ -481,6 +617,15 @@ pub fn run_init() -> i32 {
                                 now + Duration::from_millis(timers[&name].service.backoff_ms),
                             ),
                         });
+                        set_service_status(
+                            &mut service_statuses,
+                            &selected_slot,
+                            &name,
+                            "restart-pending",
+                            None,
+                            None,
+                            false,
+                        );
                     }
                 }
             }
@@ -513,6 +658,15 @@ pub fn run_init() -> i32 {
                         entry.pid = pid;
                         entry.retry_at = None;
                         running.insert(pid, entry);
+                        set_service_status(
+                            &mut service_statuses,
+                            &selected_slot,
+                            &name,
+                            "running",
+                            Some(pid),
+                            None,
+                            false,
+                        );
                         if let Some(timer) = timers.get_mut(&name) {
                             timer.wake_pending = false;
                         }
@@ -527,6 +681,15 @@ pub fn run_init() -> i32 {
                                 + backoff_duration(entry.restart_count, entry.service.backoff_ms),
                         );
                         retry_queue.push(entry);
+                        set_service_status(
+                            &mut service_statuses,
+                            &selected_slot,
+                            &name,
+                            "restart-pending",
+                            None,
+                            None,
+                            false,
+                        );
                     }
                 }
             } else {
@@ -550,10 +713,33 @@ pub fn run_init() -> i32 {
     }
 
     println!("HasardOS init: shutdown requested");
+    for name in service_statuses.keys().cloned().collect::<Vec<_>>() {
+        let pid = service_statuses.get(&name).and_then(|status| status.pid);
+        set_service_status(
+            &mut service_statuses,
+            &selected_slot,
+            &name,
+            "stopping",
+            pid,
+            None,
+            false,
+        );
+    }
     for running_service in running.values() {
         cleanup_service(&running_service.service);
     }
     term_and_reap(&mut running);
+    for name in service_statuses.keys().cloned().collect::<Vec<_>>() {
+        set_service_status(
+            &mut service_statuses,
+            &selected_slot,
+            &name,
+            "stopped",
+            None,
+            None,
+            false,
+        );
+    }
     for socket in &sockets {
         remove_cgroup(&socket.1.service);
     }
