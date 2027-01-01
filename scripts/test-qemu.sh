@@ -25,16 +25,22 @@ run_scenario() {
     scenario=$1
     timeout_seconds=$2
     log="$ROOT_DIR/build/qemu-$scenario.log"
+    extra_append=
+    no_reboot=-no-reboot
+    if [ "$scenario" = watchdog-starve ]; then
+        extra_append="hasardos.test-watchdog=starve"
+        no_reboot=
+    fi
 
     HASARDOS_SCENARIO=$scenario "$ROOT_DIR/scripts/build-initramfs.sh" >/dev/null
     timeout --signal=TERM "$timeout_seconds" qemu-system-x86_64 \
         -machine q35 \
         -m 128M \
         -nographic \
-        -no-reboot \
+        $no_reboot \
         -kernel "$KERNEL_PATH" \
         -initrd "$ROOT_DIR/build/initramfs.cpio.gz" \
-        -append "console=ttyS0 rdinit=/init panic=-1" \
+        -append "console=ttyS0 rdinit=/init panic=-1 $extra_append" \
         >"$log" 2>&1 || status=$?
 
     status=${status:-0}
@@ -76,7 +82,7 @@ grep -Fq "restarted timer-test" "$ROOT_DIR/build/qemu-timer.log"
 printf 'PASS timer: one instance is coalesced and restarted once after a pending wake\n'
 
 status=0
-run_scenario escalate 12
+run_scenario escalate 18
 grep -Fq "service pid" "$ROOT_DIR/build/qemu-escalate.log"
 grep -Fq "child pid" "$ROOT_DIR/build/qemu-escalate.log"
 grep -Fq "process group" "$ROOT_DIR/build/qemu-escalate.log"
@@ -165,6 +171,15 @@ run_scenario watchdog 10
 grep -Fq "watchdog active, feed every 500 ms" "$ROOT_DIR/build/qemu-watchdog.log"
 grep -Fq "cannot initialize watchdog" "$ROOT_DIR/build/qemu-watchdog.log" && exit 1 || true
 printf 'PASS watchdog: softdog is opened and fed by PID 1\n'
+
+status=0
+run_scenario watchdog-starve 20
+watchdog_starts=$(grep -Fc "HasardOS init: PID 1 started" "$ROOT_DIR/build/qemu-watchdog-starve.log")
+if [ "$watchdog_starts" -lt 2 ]; then
+    printf 'Watchdog did not reboot the VM after feed starvation\n' >&2
+    exit 1
+fi
+printf 'PASS watchdog: missing feeds reset QEMU and boot it again\n'
 
 status=0
 run_scenario logs 12

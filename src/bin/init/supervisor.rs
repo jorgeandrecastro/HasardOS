@@ -811,7 +811,9 @@ pub fn run_init() -> i32 {
         if let Some(device) = &watchdog
             && next_watchdog_kick.is_some_and(|deadline| Instant::now() >= deadline)
         {
-            if let Err(error) = device.kick() {
+            if device.should_feed()
+                && let Err(error) = device.kick()
+            {
                 eprintln!("HasardOS init: watchdog feed failed: {error}");
                 return 1;
             }

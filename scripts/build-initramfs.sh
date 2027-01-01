@@ -121,6 +121,24 @@ restart = "never"
 backoff_ms = 100
 EOF
 ;;
+watchdog-starve)
+mkdir -p "$INITRAMFS/etc/hasardos"
+cat > "$INITRAMFS/etc/hasardos/watchdog.toml" <<'EOF'
+[watchdog]
+enabled = true
+timeout_seconds = 2
+kick_interval_ms = 100
+device = "/dev/watchdog0"
+test_starve_after_ms = 500
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/watchdog-starve.toml" <<'EOF'
+[service]
+name = "watchdog-starve"
+command = "/bin/service-test"
+restart = "never"
+backoff_ms = 100
+EOF
+;;
 shutdown)
 cat > "$INITRAMFS/etc/hasardos/services/shutdown-test.toml" <<'EOF'
 [service]

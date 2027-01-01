@@ -3,6 +3,7 @@ use std::ffi::CString;
 use std::fs;
 use std::os::fd::RawFd;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 const WATCHDOG_CONFIG: &str = "/etc/hasardos/watchdog.toml";
 const WDIOC_SETTIMEOUT: LibcUlong = 0xC0045706;
@@ -27,6 +28,8 @@ struct WatchdogDefinition {
     kick_interval_ms: u64,
     #[serde(default = "default_device")]
     device: String,
+    #[serde(default)]
+    test_starve_after_ms: Option<u64>,
 }
 
 fn default_timeout() -> u32 {
@@ -45,6 +48,8 @@ fn default_device() -> String {
 pub struct Watchdog {
     fd: RawFd,
     pub kick_interval_ms: u64,
+    opened_at: Instant,
+    test_starve_after: Option<Duration>,
 }
 
 unsafe extern "C" {
@@ -79,6 +84,19 @@ pub fn open() -> Result<Option<Watchdog>, String> {
     if !file.watchdog.device.starts_with("/dev/watchdog") {
         return Err("watchdog.device must be under /dev/watchdog".to_string());
     }
+    if let Some(starve_after_ms) = file.watchdog.test_starve_after_ms {
+        let command_line = fs::read_to_string("/proc/cmdline")
+            .map_err(|error| format!("cannot read kernel command line: {error}"))?;
+        if !command_line
+            .split_whitespace()
+            .any(|argument| argument == "hasardos.test-watchdog=starve")
+        {
+            return Err("watchdog.test_starve_after_ms requires the test kernel flag".to_string());
+        }
+        if starve_after_ms == 0 {
+            return Err("watchdog.test_starve_after_ms must be positive".to_string());
+        }
+    }
 
     let device = CString::new(file.watchdog.device.as_str())
         .map_err(|_| "NUL in watchdog.device".to_string())?;
@@ -101,10 +119,20 @@ pub fn open() -> Result<Option<Watchdog>, String> {
     Ok(Some(Watchdog {
         fd,
         kick_interval_ms: file.watchdog.kick_interval_ms,
+        opened_at: Instant::now(),
+        test_starve_after: file
+            .watchdog
+            .test_starve_after_ms
+            .map(Duration::from_millis),
     }))
 }
 
 impl Watchdog {
+    pub fn should_feed(&self) -> bool {
+        self.test_starve_after
+            .is_none_or(|delay| self.opened_at.elapsed() < delay)
+    }
+
     pub fn kick(&self) -> Result<(), String> {
         let keepalive = 0_u8;
         // SAFETY: fd remains open for the lifetime of Watchdog; a one-byte

@@ -457,7 +457,9 @@ PID 1 opens the configured Linux watchdog before starting services and feeds
 it from the supervisor loop. Invalid configuration, an unavailable device or a
 failed feed is fatal. The interface works with hardware watchdog drivers and
 is tested in QEMU with the built-in softdog driver. It is not a health check
-for individual services; it detects a stalled PID 1 event loop.
+for individual services; it detects a stalled PID 1 event loop. The QEMU test
+injects a feed starvation behind an explicit test-only kernel flag and verifies
+that softdog resets the VM and starts PID 1 again.
 
 Press `Ctrl-A`, then `X`, to leave QEMU.
 
