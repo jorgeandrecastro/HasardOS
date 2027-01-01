@@ -3,6 +3,24 @@ set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
+for requirement in cpio qemu-system-x86_64 qemu-system-aarch64 grub-install strip \
+    aarch64-linux-gnu-strip zstd sha256sum
+do
+    if ! command -v "$requirement" >/dev/null 2>&1; then
+        printf 'Missing release-check dependency: %s\n' "$requirement" >&2
+        exit 1
+    fi
+done
+
+[ -f "$ROOT_DIR/kernel/bzImage" ] || {
+    printf 'Missing x86_64 kernel: kernel/bzImage\n' >&2
+    exit 1
+}
+[ -f "$ROOT_DIR/kernel/Image" ] || {
+    printf 'Missing arm64 kernel: kernel/Image\n' >&2
+    exit 1
+}
+
 printf '[1/8] Rust formatting\n'
 cargo fmt --manifest-path "$ROOT_DIR/Cargo.toml" --check
 

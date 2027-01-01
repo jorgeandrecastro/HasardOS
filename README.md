@@ -500,7 +500,8 @@ The gate covers:
 4. Rust unit tests;
 5. reproducible initramfs;
 6. 128 MiB VM stress;
-7. shutdown, timer, socket, cgroups, namespaces and seccomp QEMU scenarios;
+7. shutdown, timer, socket, watchdog, cgroups, namespaces and seccomp QEMU
+   scenarios;
 8. signed updates and A/B rollback;
 9. arm64 cross-build and QEMU;
 10. MBR disk boot.
@@ -511,6 +512,7 @@ The release gate has passed repeatedly in this environment:
 
 - 35 Rust unit tests;
 - five consecutive VM boot runs;
+- softdog feed failure followed by a verified QEMU reboot;
 - initramfs SHA-256 reproducibility;
 - shutdown and zombie reaping;
 - timer and Unix socket wakes;
@@ -521,6 +523,9 @@ The release gate has passed repeatedly in this environment:
 - A/B confirmation and rollback;
 - arm64 static binaries and QEMU boot;
 - BIOS disk boot under QEMU.
+
+GitHub Actions runs this same gate on pushes and pull requests. Tagged assets
+are published only from a separate job that requires the validation job.
 
 A 1000-cycle 1 ms sleep test in QEMU measured scheduling overshoot. The result
 is useful for repeatability comparisons but is not a physical latency or
