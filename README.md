@@ -469,13 +469,6 @@ that softdog resets the VM and starts PID 1 again.
 
 Press `Ctrl-A`, then `X`, to leave QEMU.
 
-Download `HasardOS-x86_64-test.tar.zst`, extract it and run:
-
-```sh
-tar --zstd -xf HasardOS-x86_64-test.tar.zst
-./run-hasardos-vm.sh
-```
-
 Requirements:
 
 - Linux x86_64;
@@ -486,11 +479,10 @@ Requirements:
 The primary test artifact is `HasardOS-x86_64.qcow2`. The raw fallback is
 `hasardos.img`; both are 512 MiB BIOS/GRUB disks.
 
-The disk capacity is not the occupied footprint. The current bootable system
-is about 17.37 MiB compressed (kernel + initramfs), the QCOW2 image occupies
-about 50.07 MiB on the host, and the downloadable test bundle is about
-37.96 MiB.
-Run `./scripts/measure-image.sh` to refresh the exact byte counts.
+The 512 MiB disk capacity is not the occupied footprint. The exact kernel,
+initramfs, QCOW2 and bundle sizes vary with the release artifacts. Run
+`./scripts/measure-image.sh` for byte-accurate values; dated reference results
+are recorded in `docs/measurements.md` and `STATE.md`.
 
 ## Release gate
 
@@ -517,7 +509,7 @@ The gate covers:
 
 The release gate has passed repeatedly in this environment:
 
-- 24 Rust unit tests;
+- 35 Rust unit tests;
 - five consecutive VM boot runs;
 - initramfs SHA-256 reproducibility;
 - shutdown and zombie reaping;
