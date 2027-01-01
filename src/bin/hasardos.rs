@@ -9,6 +9,16 @@ fn usage() -> ! {
 fn show_status() -> Result<(), String> {
     let snapshot = status::load()?;
     println!("HasardOS boot slot: {}", snapshot.boot_slot);
+    println!(
+        "uptime_ms={} memory_kib={}/{} services_total={} running={} sleeping={} failed={}",
+        snapshot.uptime_ms,
+        snapshot.memory_available_kib,
+        snapshot.memory_total_kib,
+        snapshot.services.len(),
+        snapshot.services_running,
+        snapshot.services_sleeping,
+        snapshot.services_failed
+    );
     for service in snapshot.services {
         let pid = service
             .pid
@@ -19,8 +29,14 @@ fn show_status() -> Result<(), String> {
             .map(|code| code.to_string())
             .unwrap_or_else(|| "-".to_string());
         println!(
-            "{:<24} state={:<14} pid={:<6} restarts={:<4} last_exit={}",
-            service.name, service.state, pid, service.restarts, exit
+            "{:<24} state={:<14} pid={:<6} restarts={:<4} last_exit={} wake={} wake_pending={}",
+            service.name,
+            service.state,
+            pid,
+            service.restarts,
+            exit,
+            service.wake,
+            service.wake_pending
         );
     }
     Ok(())

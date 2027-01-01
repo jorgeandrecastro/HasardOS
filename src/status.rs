@@ -13,11 +13,19 @@ pub struct ServiceStatus {
     pub restarts: u32,
     pub last_exit: Option<i32>,
     pub log_path: Option<String>,
+    pub wake: String,
+    pub wake_pending: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct StatusSnapshot {
     pub boot_slot: String,
+    pub uptime_ms: u128,
+    pub memory_total_kib: u64,
+    pub memory_available_kib: u64,
+    pub services_running: usize,
+    pub services_sleeping: usize,
+    pub services_failed: usize,
     pub services: Vec<ServiceStatus>,
 }
 

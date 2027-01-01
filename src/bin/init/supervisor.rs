@@ -132,9 +132,46 @@ fn shutdown_storage(mounted_storage: &[MountedStorage]) -> bool {
     success
 }
 
-fn publish_status(slot: &str, services: &BTreeMap<String, ServiceStatus>) {
+fn memory_metrics() -> (u64, u64) {
+    let Ok(meminfo) = fs::read_to_string("/proc/meminfo") else {
+        return (0, 0);
+    };
+    let value = |key: &str| {
+        meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .and_then(|line| line.split_whitespace().next())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    (value("MemTotal:"), value("MemAvailable:"))
+}
+
+#[derive(Clone, Copy)]
+struct StatusContext<'a> {
+    slot: &'a str,
+    booted_at: Instant,
+}
+
+fn publish_status(context: StatusContext<'_>, services: &BTreeMap<String, ServiceStatus>) {
+    let (memory_total_kib, memory_available_kib) = memory_metrics();
     let snapshot = StatusSnapshot {
-        boot_slot: slot.to_string(),
+        boot_slot: context.slot.to_string(),
+        uptime_ms: context.booted_at.elapsed().as_millis(),
+        memory_total_kib,
+        memory_available_kib,
+        services_running: services
+            .values()
+            .filter(|service| service.state == "running")
+            .count(),
+        services_sleeping: services
+            .values()
+            .filter(|service| service.state == "sleeping")
+            .count(),
+        services_failed: services
+            .values()
+            .filter(|service| service.state == "failed")
+            .count(),
         services: services.values().cloned().collect(),
     };
     if let Err(error) = status::save(&snapshot) {
@@ -144,7 +181,7 @@ fn publish_status(slot: &str, services: &BTreeMap<String, ServiceStatus>) {
 
 fn set_service_status(
     statuses: &mut BTreeMap<String, ServiceStatus>,
-    slot: &str,
+    context: StatusContext<'_>,
     name: &str,
     state: &str,
     pid: Option<i32>,
@@ -163,7 +200,7 @@ fn set_service_status(
     if restart {
         status.restarts = status.restarts.saturating_add(1);
     }
-    publish_status(slot, statuses);
+    publish_status(context, statuses);
 }
 
 pub fn run_init() -> i32 {
@@ -284,6 +321,7 @@ pub fn run_init() -> i32 {
         }
     }
 
+    let booted_at = Instant::now();
     let mut service_statuses = BTreeMap::<String, ServiceStatus>::new();
     for service in &services {
         let state = if service.timer.is_some() || service.socket.is_some() {
@@ -300,17 +338,29 @@ pub fn run_init() -> i32 {
                 restarts: 0,
                 last_exit: None,
                 log_path: service.logging.path.clone(),
+                wake: if service.timer.is_some() {
+                    "timer".to_string()
+                } else if service.socket.is_some() {
+                    "socket".to_string()
+                } else {
+                    "none".to_string()
+                },
+                wake_pending: false,
             },
         );
     }
-    publish_status(&selected_slot, &service_statuses);
+    let status_context = StatusContext {
+        slot: &selected_slot,
+        booted_at,
+    };
+    publish_status(status_context, &service_statuses);
 
     let mut running = BTreeMap::<i32, RunningService>::new();
     let mut retry_queue = Vec::<RunningService>::new();
     let mut timers = BTreeMap::<String, TimerState>::new();
     let mut sockets = BTreeMap::<String, SocketState>::new();
-    let booted_at = Instant::now();
     let confirmation_deadline = booted_at + Duration::from_secs(5);
+    let mut next_metrics_at = booted_at + Duration::from_secs(1);
     let mut boot_confirmed = false;
 
     if services.iter().any(|service| service.isolation.pid)
@@ -380,7 +430,7 @@ pub fn run_init() -> i32 {
                 );
                 set_service_status(
                     &mut service_statuses,
-                    &selected_slot,
+                    status_context,
                     &service_name,
                     "running",
                     Some(pid),
@@ -392,7 +442,7 @@ pub fn run_init() -> i32 {
                 eprintln!("HasardOS init: cannot start {}: {}", service.name, error);
                 set_service_status(
                     &mut service_statuses,
-                    &selected_slot,
+                    status_context,
                     &service.name,
                     "failed",
                     None,
@@ -427,7 +477,7 @@ pub fn run_init() -> i32 {
                     retry_queue.push(entry);
                     set_service_status(
                         &mut service_statuses,
-                        &selected_slot,
+                        status_context,
                         &name,
                         "restart-pending",
                         None,
@@ -441,7 +491,7 @@ pub fn run_init() -> i32 {
                     retry_queue.push(entry);
                     set_service_status(
                         &mut service_statuses,
-                        &selected_slot,
+                        status_context,
                         &name,
                         "wake-pending",
                         None,
@@ -456,7 +506,7 @@ pub fn run_init() -> i32 {
                     };
                     set_service_status(
                         &mut service_statuses,
-                        &selected_slot,
+                        status_context,
                         &name,
                         state,
                         None,
@@ -515,7 +565,7 @@ pub fn run_init() -> i32 {
                         );
                         set_service_status(
                             &mut service_statuses,
-                            &selected_slot,
+                            status_context,
                             &name,
                             "running",
                             Some(pid),
@@ -533,7 +583,7 @@ pub fn run_init() -> i32 {
                         );
                         set_service_status(
                             &mut service_statuses,
-                            &selected_slot,
+                            status_context,
                             &name,
                             "failed",
                             None,
@@ -593,7 +643,7 @@ pub fn run_init() -> i32 {
                         );
                         set_service_status(
                             &mut service_statuses,
-                            &selected_slot,
+                            status_context,
                             &name,
                             "running",
                             Some(pid),
@@ -620,7 +670,7 @@ pub fn run_init() -> i32 {
                         });
                         set_service_status(
                             &mut service_statuses,
-                            &selected_slot,
+                            status_context,
                             &name,
                             "restart-pending",
                             None,
@@ -661,7 +711,7 @@ pub fn run_init() -> i32 {
                         running.insert(pid, entry);
                         set_service_status(
                             &mut service_statuses,
-                            &selected_slot,
+                            status_context,
                             &name,
                             "running",
                             Some(pid),
@@ -684,7 +734,7 @@ pub fn run_init() -> i32 {
                         retry_queue.push(entry);
                         set_service_status(
                             &mut service_statuses,
-                            &selected_slot,
+                            status_context,
                             &name,
                             "restart-pending",
                             None,
@@ -696,6 +746,21 @@ pub fn run_init() -> i32 {
             } else {
                 i += 1;
             }
+        }
+
+        if Instant::now() >= next_metrics_at {
+            for (name, timer) in &timers {
+                if let Some(service) = service_statuses.get_mut(name) {
+                    service.wake_pending = timer.wake_pending;
+                }
+            }
+            for (name, socket) in &sockets {
+                if let Some(service) = service_statuses.get_mut(name) {
+                    service.wake_pending = socket.wake_pending;
+                }
+            }
+            publish_status(status_context, &service_statuses);
+            next_metrics_at = Instant::now() + Duration::from_secs(1);
         }
 
         if !boot_confirmed && Instant::now() >= confirmation_deadline {
@@ -718,7 +783,7 @@ pub fn run_init() -> i32 {
         let pid = service_statuses.get(&name).and_then(|status| status.pid);
         set_service_status(
             &mut service_statuses,
-            &selected_slot,
+            status_context,
             &name,
             "stopping",
             pid,
@@ -733,7 +798,7 @@ pub fn run_init() -> i32 {
     for name in service_statuses.keys().cloned().collect::<Vec<_>>() {
         set_service_status(
             &mut service_statuses,
-            &selected_slot,
+            status_context,
             &name,
             "stopped",
             None,
