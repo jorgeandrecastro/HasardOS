@@ -64,4 +64,7 @@ fi
 grep -Fq "HasardOS init: PID 1 started" "$ROOT_DIR/build/qemu-release-vm.log"
 grep -Fq "selected boot slot a" "$ROOT_DIR/build/qemu-release-vm.log"
 
+printf '[extra] release footprint measurements\n'
+"$ROOT_DIR/scripts/measure-image.sh" >/dev/null
+
 printf 'PASS release: all HasardOS release checks completed\n'
