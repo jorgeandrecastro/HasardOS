@@ -161,6 +161,12 @@ grep -Fq "started storage-b" "$ROOT_DIR/build/qemu-storage-conflict.log" && exit
 printf 'PASS storage: conflicting declarations are rejected before service start\n'
 
 status=0
+run_scenario logs 12
+grep -Fq "HasardOS demo: service logs readable" "$ROOT_DIR/build/qemu-logs.log"
+grep -Fq "HasardOS demo: service log rotation verified" "$ROOT_DIR/build/qemu-logs.log"
+printf 'PASS logs: per-service files are readable and rotate by size\n'
+
+status=0
 run_scenario traffic 12
 grep -Fq "TCP listen 0.0.0.0:14443" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"

@@ -12,6 +12,7 @@ pub struct ServiceStatus {
     pub pid: Option<i32>,
     pub restarts: u32,
     pub last_exit: Option<i32>,
+    pub log_path: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

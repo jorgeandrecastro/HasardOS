@@ -554,6 +554,51 @@ readonly = false
     }
 
     #[test]
+    fn loads_file_logging_configuration() {
+        let path = Path::new("/tmp/hasardos-file-logging.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "logged"
+command = "/bin/service-test"
+
+[logging]
+output = "file"
+path = "/data/logs/logged.log"
+max_bytes = 4096
+"#,
+        )
+        .unwrap();
+        let service = load_service(path).unwrap();
+        assert_eq!(service.logging.output, "file");
+        assert_eq!(
+            service.logging.path.as_deref(),
+            Some("/data/logs/logged.log")
+        );
+        assert_eq!(service.logging.max_bytes, 4096);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_relative_file_log_path() {
+        let path = Path::new("/tmp/hasardos-invalid-logging.toml");
+        fs::write(
+            path,
+            r#"[service]
+name = "logged"
+command = "/bin/service-test"
+
+[logging]
+output = "file"
+path = "logs/logged.log"
+"#,
+        )
+        .unwrap();
+        assert!(load_service(path).is_err());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn rejects_relative_storage_mount() {
         let path = Path::new("/tmp/hasardos-invalid-storage.toml");
         fs::write(

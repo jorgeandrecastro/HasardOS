@@ -66,6 +66,30 @@ fn main() {
         return;
     }
 
+    if let Some(position) = args.iter().position(|arg| arg == "--read-service-logs")
+        && let Some(service) = args.get(position + 1)
+    {
+        thread::sleep(Duration::from_millis(1800));
+        let status = std::process::Command::new("/bin/hasardos")
+            .args(["logs", service])
+            .status();
+        match status {
+            Ok(status) if status.success() => println!("HasardOS demo: service logs readable"),
+            Ok(status) => {
+                eprintln!("HasardOS demo: log command failed with {status}");
+                std::process::exit(1);
+            }
+            Err(error) => {
+                eprintln!("HasardOS demo: cannot read service logs: {error}");
+                std::process::exit(1);
+            }
+        }
+        if std::fs::metadata(format!("/run/hasardos/logs/{service}.log.1")).is_ok() {
+            println!("HasardOS demo: service log rotation verified");
+        }
+        return;
+    }
+
     if args.iter().any(|arg| arg == "--spawn-orphan") {
         let child_argv = [
             c"/bin/service-test".as_ptr(),
@@ -310,6 +334,34 @@ fn main() {
         loop {
             thread::sleep(Duration::from_secs(3600));
         }
+    }
+
+    if args.iter().any(|arg| arg == "--storage-log") {
+        println!("HasardOS persistent service log");
+        unsafe {
+            let _ = kill(getppid(), 15);
+        }
+        return;
+    }
+
+    if args.iter().any(|arg| arg == "--storage-log-read") {
+        match std::fs::read_to_string("/data/logs/storage-logger.log") {
+            Ok(content) if content.contains("HasardOS persistent service log") => {
+                println!("HasardOS service log read after reboot");
+            }
+            Ok(content) => {
+                eprintln!("unexpected persistent service log: {}", content.trim());
+                std::process::exit(1);
+            }
+            Err(error) => {
+                eprintln!("cannot read persistent service log: {error}");
+                std::process::exit(1);
+            }
+        }
+        unsafe {
+            let _ = kill(getppid(), 15);
+        }
+        return;
     }
 
     if args.iter().any(|arg| arg == "--storage-read") {

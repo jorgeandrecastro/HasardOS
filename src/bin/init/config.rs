@@ -27,6 +27,8 @@ struct ServiceFile {
     network: Option<NetworkDefinition>,
     #[serde(default)]
     storage: Option<StorageDefinition>,
+    #[serde(default)]
+    logging: Option<LoggingDefinition>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -37,6 +39,16 @@ struct StorageDefinition {
     data_mount: Option<String>,
     #[serde(default)]
     readonly: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct LoggingDefinition {
+    #[serde(default)]
+    output: String,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default = "default_log_max_bytes")]
+    max_bytes: u64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -121,6 +133,10 @@ fn default_restart() -> String {
 
 fn default_backoff_ms() -> u64 {
     1000
+}
+
+fn default_log_max_bytes() -> u64 {
+    1024 * 1024
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -242,6 +258,13 @@ pub struct StorageConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct LoggingConfig {
+    pub output: String,
+    pub path: Option<String>,
+    pub max_bytes: u64,
+}
+
+#[derive(Clone, Debug)]
 pub struct Service {
     pub name: String,
     pub command: String,
@@ -255,6 +278,7 @@ pub struct Service {
     pub security: SecurityConfig,
     pub network: Option<NetworkConfig>,
     pub storage: Option<StorageConfig>,
+    pub logging: LoggingConfig,
 }
 
 pub fn parse_restart(value: &str) -> Result<RestartPolicy, String> {
@@ -590,6 +614,56 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         None => None,
     };
 
+    let logging = match file.logging.as_ref() {
+        Some(logging) => {
+            let output = if logging.output.is_empty() {
+                "file".to_string()
+            } else {
+                logging.output.to_ascii_lowercase()
+            };
+            if output != "console" && output != "file" {
+                return Err(format!(
+                    "{}: logging.output must be console or file",
+                    path.display()
+                ));
+            }
+            let log_path = match (&output[..], logging.path.as_deref()) {
+                ("file", Some(path_value)) if path_value.starts_with('/') => path_value,
+                ("file", Some(_)) => {
+                    return Err(format!("{}: logging.path must be absolute", path.display()));
+                }
+                ("file", None) => {
+                    return Err(format!(
+                        "{}: logging.path is required for file output",
+                        path.display()
+                    ));
+                }
+                ("console", _) => "",
+                _ => unreachable!(),
+            };
+            if !(1..=64 * 1024 * 1024).contains(&logging.max_bytes) {
+                return Err(format!(
+                    "{}: logging.max_bytes must be between 1 and 67108864",
+                    path.display()
+                ));
+            }
+            LoggingConfig {
+                output,
+                path: if log_path.is_empty() {
+                    None
+                } else {
+                    Some(log_path.to_string())
+                },
+                max_bytes: logging.max_bytes,
+            }
+        }
+        None => LoggingConfig {
+            output: "console".to_string(),
+            path: None,
+            max_bytes: default_log_max_bytes(),
+        },
+    };
+
     Ok(Service {
         name: file.service.name,
         command: file.service.command,
@@ -604,6 +678,7 @@ pub fn load_service(path: &Path) -> Result<Service, String> {
         security,
         network,
         storage,
+        logging,
     })
 }
 

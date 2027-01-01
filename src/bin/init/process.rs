@@ -2,6 +2,8 @@ use super::config::{RestartPolicy, Service};
 use super::network;
 use std::collections::BTreeMap;
 use std::ffi::{CString, c_char};
+use std::fs::{self, File, OpenOptions};
+use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -455,6 +457,7 @@ pub fn c_string(value: &str) -> Result<CString, String> {
 }
 
 pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> Result<i32, String> {
+    let log_file = open_service_log(service)?;
     let command = c_string(&service.command)?;
     let mut c_args = Vec::<CString>::new();
     c_args.push(c_string(&service.command)?);
@@ -499,6 +502,13 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
         return Err(format!("fork failed for {}", service.name));
     }
     if pid == 0 {
+        if let Some(file) = &log_file {
+            unsafe {
+                if dup2(file.as_raw_fd(), 1) < 0 || dup2(file.as_raw_fd(), 2) < 0 {
+                    _exit(127);
+                }
+            }
+        }
         if needs_network {
             unsafe {
                 close(ready_pipe[0]);
@@ -640,6 +650,37 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
         }
     }
     Ok(pid)
+}
+
+fn open_service_log(service: &Service) -> Result<Option<File>, String> {
+    if service.logging.output == "console" {
+        return Ok(None);
+    }
+    let path = service
+        .logging
+        .path
+        .as_deref()
+        .ok_or_else(|| format!("{}: missing file log path", service.name))?;
+    let parent = std::path::Path::new(path)
+        .parent()
+        .ok_or_else(|| format!("{}: log path has no parent", service.name))?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("cannot create log directory {}: {error}", parent.display()))?;
+    if fs::metadata(path)
+        .map(|metadata| metadata.len() >= service.logging.max_bytes)
+        .unwrap_or(false)
+    {
+        let rotated = format!("{path}.1");
+        let _ = fs::remove_file(&rotated);
+        fs::rename(path, &rotated)
+            .map_err(|error| format!("cannot rotate {path} to {rotated}: {error}"))?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|error| format!("cannot open service log {path}: {error}"))?;
+    Ok(Some(file))
 }
 
 pub fn spawn(service: &Service) -> Result<i32, String> {

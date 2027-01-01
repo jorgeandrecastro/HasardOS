@@ -339,6 +339,69 @@ data_mount = "/data"
 readonly = false
 EOF
 ;;
+storage-log)
+cat > "$INITRAMFS/etc/hasardos/services/storage-logger.toml" <<'EOF'
+[service]
+name = "storage-logger"
+command = "/bin/service-test"
+args = ["--storage-log"]
+restart = "never"
+backoff_ms = 100
+
+[storage]
+data_device = "/dev/vda"
+data_mount = "/data"
+readonly = false
+
+[logging]
+output = "file"
+path = "/data/logs/storage-logger.log"
+max_bytes = 4096
+EOF
+;;
+storage-log-read)
+cat > "$INITRAMFS/etc/hasardos/services/storage-logger.toml" <<'EOF'
+[service]
+name = "storage-logger"
+command = "/bin/service-test"
+args = ["--storage-log-read"]
+restart = "never"
+backoff_ms = 100
+
+[storage]
+data_device = "/dev/vda"
+data_mount = "/data"
+readonly = false
+EOF
+;;
+logs)
+cat > "$INITRAMFS/etc/hasardos/services/log-writer.toml" <<'EOF'
+[service]
+name = "log-writer"
+command = "/bin/service-test"
+args = ["--demo-heartbeat"]
+restart = "never"
+backoff_ms = 100
+
+[wake.timer]
+initial_ms = 100
+interval_ms = 500
+one_shot = false
+
+[logging]
+output = "file"
+path = "/run/hasardos/logs/log-writer.log"
+max_bytes = 128
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/log-reader.toml" <<'EOF'
+[service]
+name = "log-reader"
+command = "/bin/service-test"
+args = ["--read-service-logs", "log-writer"]
+restart = "never"
+backoff_ms = 100
+EOF
+;;
 traffic)
 cat > "$INITRAMFS/etc/hasardos/services/tcp-server.toml" <<'EOF'
 [service]

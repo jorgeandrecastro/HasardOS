@@ -2,7 +2,7 @@
 mod status;
 
 fn usage() -> ! {
-    eprintln!("usage: hasardos status");
+    eprintln!("usage: hasardos status | logs <service>");
     std::process::exit(2);
 }
 
@@ -26,6 +26,23 @@ fn show_status() -> Result<(), String> {
     Ok(())
 }
 
+fn show_logs(service: &str) -> Result<(), String> {
+    let snapshot = status::load()?;
+    let entry = snapshot
+        .services
+        .iter()
+        .find(|entry| entry.name == service)
+        .ok_or_else(|| format!("unknown service: {service}"))?;
+    let path = entry
+        .log_path
+        .as_deref()
+        .ok_or_else(|| format!("service {service} uses console output"))?;
+    let content =
+        std::fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))?;
+    print!("{content}");
+    Ok(())
+}
+
 fn main() {
     let mut arguments = std::env::args().skip(1);
     match arguments.next().as_deref() {
@@ -35,6 +52,15 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("logs") => match arguments.next() {
+            Some(service) if arguments.next().is_none() => {
+                if let Err(error) = show_logs(&service) {
+                    eprintln!("hasardos: {error}");
+                    std::process::exit(1);
+                }
+            }
+            _ => usage(),
+        },
         _ => usage(),
     }
 }

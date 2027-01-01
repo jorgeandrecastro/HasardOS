@@ -299,6 +299,7 @@ pub fn run_init() -> i32 {
                 pid: None,
                 restarts: 0,
                 last_exit: None,
+                log_path: service.logging.path.clone(),
             },
         );
     }

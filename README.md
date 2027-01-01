@@ -410,6 +410,32 @@ selected boot slot and each service's state, PID, restart count and last exit
 code. Only `status` is accepted; the command does not start, stop or reconfigure
 services and no interactive shell is included.
 
+## Service logs
+
+Console output remains the default. A service can instead declare a bounded
+file log:
+
+```toml
+[logging]
+output = "file"
+path = "/data/logs/sensor.log"
+max_bytes = 1048576
+```
+
+The path must be absolute. PID 1 opens the file before `execve`, redirects both
+stdout and stderr, and rotates an existing file to `.1` before a new start when
+`max_bytes` is reached. Only one rotated generation is kept. Logs are volatile
+unless the path is on an explicitly mounted persistent storage device.
+
+Read logs through the same read-only utility:
+
+```sh
+/bin/hasardos logs sensor
+```
+
+Log files are synchronized and unmounted as part of the normal storage
+shutdown path.
+
 Press `Ctrl-A`, then `X`, to leave QEMU.
 
 Download `HasardOS-x86_64-test.tar.zst`, extract it and run:
