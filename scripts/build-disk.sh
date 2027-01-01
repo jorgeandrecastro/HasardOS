@@ -55,22 +55,56 @@ done
 
 cat > "$BUILD_DIR/grub.cfg" <<'EOF'
 set timeout=1
-set default=0
 serial --unit=0 --speed=115200
 terminal_input serial
 terminal_output serial
 
+load_env
+if [ -z "$active" ]; then
+    set active=a
+    set confirmed=true
+    set attempts=0
+fi
+
+set selected="$active"
+if [ "$confirmed" = "false" ]; then
+    if [ -n "$attempted" ]; then
+        if [ "$attempts" = "3" ]; then
+            unset attempted
+            set confirmed=true
+            set attempts=0
+            save_env active attempted confirmed attempts
+        else
+            set selected="$attempted"
+            if [ "$attempts" = "0" ]; then
+                set attempts=1
+            elif [ "$attempts" = "1" ]; then
+                set attempts=2
+            else
+                set attempts=3
+            fi
+            save_env attempts
+        fi
+    fi
+fi
+
+set default=0
+if [ "$selected" = "b" ]; then
+    set default=1
+fi
+
 menuentry "HasardOS slot A" {
-    linux /boot/slot-a/kernel console=ttyS0 rdinit=/init panic=-1
+    linux /boot/slot-a/kernel console=ttyS0 rdinit=/init panic=-1 hasardos.boot_device=/dev/sda1 hasardos.slot=$selected
     initrd /boot/slot-a/initramfs.cpio.gz
 }
 
 menuentry "HasardOS slot B" {
-    linux /boot/slot-b/kernel console=ttyS0 rdinit=/init panic=-1
+    linux /boot/slot-b/kernel console=ttyS0 rdinit=/init panic=-1 hasardos.boot_device=/dev/sda1 hasardos.slot=$selected
     initrd /boot/slot-b/initramfs.cpio.gz
 }
 EOF
 
+grub-script-check "$BUILD_DIR/grub.cfg"
 sudo -A cp "$BUILD_DIR/grub.cfg" "$BUILD_DIR/disk-mnt/boot/grub/grub.cfg"
 cat > "$BUILD_DIR/hasardos.bootstate" <<'EOF'
 active = "a"
@@ -80,11 +114,14 @@ EOF
 sudo -A cp "$BUILD_DIR/hasardos.bootstate" "$BUILD_DIR/disk-mnt/boot/hasardos.bootstate"
 sudo -A chown root:root "$BUILD_DIR/disk-mnt/boot/hasardos.bootstate"
 sudo -A chmod 0644 "$BUILD_DIR/disk-mnt/boot/hasardos.bootstate"
+sudo -A grub-editenv "$BUILD_DIR/disk-mnt/boot/grub/grubenv" create
+sudo -A grub-editenv "$BUILD_DIR/disk-mnt/boot/grub/grubenv" \
+    set active=a confirmed=true attempts=0
 
 sudo -A grub-install \
     --target=i386-pc \
     --boot-directory="$BUILD_DIR/disk-mnt/boot" \
-    --modules="normal linux serial part_msdos ext2" \
+    --modules="normal linux serial part_msdos ext2 loadenv" \
     "$LOOP" >/dev/null
 
 sudo -A sync

@@ -1,3 +1,5 @@
+#[path = "../bootstate.rs"]
+mod bootstate;
 #[path = "init/cgroup.rs"]
 mod cgroup;
 #[path = "init/config.rs"]

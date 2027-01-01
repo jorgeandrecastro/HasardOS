@@ -6,102 +6,85 @@ use super::process::{
     should_restart, spawn, spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one,
 };
 use super::socket::{close_socket, consume_stream_connection, create_socket, socket_has_event};
-use super::storage::apply_storage;
+use super::storage::{apply_storage, mount_boot_partition};
+use crate::bootstate::{self, BootState};
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
-#[derive(serde::Deserialize)]
-struct BootState {
-    active: String,
-    attempted: Option<String>,
-    confirmed: bool,
-    attempts: u32,
+fn kernel_boot_slot() -> Result<Option<String>, String> {
+    let command_line = fs::read_to_string("/proc/cmdline")
+        .map_err(|error| format!("cannot read kernel command line: {error}"))?;
+    command_line
+        .split_whitespace()
+        .find_map(|argument| argument.strip_prefix("hasardos.slot="))
+        .map(str::to_string)
+        .map(|slot| {
+            bootstate::validate_slot(&slot)?;
+            Ok(slot)
+        })
+        .transpose()
 }
 
-fn boot_select(root: &str) -> Result<String, String> {
-    let path = format!("{root}/boot/hasardos.bootstate");
-    let text =
-        fs::read_to_string(&path).map_err(|error| format!("cannot read {}: {error}", path))?;
-    let mut state: BootState =
-        toml::from_str(&text).map_err(|error| format!("invalid {}: {error}", path))?;
-    if state.active != "a" && state.active != "b" {
-        return Err(format!("invalid active slot: {}", state.active));
-    }
-    if let Some(attempted) = &state.attempted {
-        if *attempted != "a" && *attempted != "b" {
-            return Err(format!("invalid attempted slot: {}", attempted));
+fn boot_select(root: &str, selected_slot: Option<&str>) -> Result<String, String> {
+    let root = Path::new(root);
+    let mut state = bootstate::load(root)?;
+    bootstate::validate_slot(&state.active)?;
+
+    if let Some(selected) = selected_slot {
+        bootstate::validate_slot(selected)?;
+        if selected == state.active && state.attempted.is_some() {
+            state.attempted = None;
+            state.confirmed = true;
+            state.attempts = 0;
+            bootstate::save(root, &state)?;
         }
+        return Ok(selected.to_string());
+    }
+
+    if let Some(attempted) = &state.attempted {
+        bootstate::validate_slot(attempted)?;
         if !state.confirmed {
             state.attempts = state.attempts.saturating_add(1).min(3);
             if state.attempts >= 3 {
-                let text = toml::to_string(&BootStateMirror {
+                let state = BootState {
                     active: state.active.clone(),
                     attempted: None,
                     confirmed: true,
                     attempts: 0,
-                })
-                .map_err(|error| format!("cannot encode rollback state: {error}"))?;
-                let temporary = format!("{root}/boot/hasardos.bootstate.tmp");
-                fs::write(&temporary, text)
-                    .map_err(|error| format!("cannot write rollback state: {error}"))?;
-                fs::rename(&temporary, &path)
-                    .map_err(|error| format!("cannot replace rollback state: {error}"))?;
+                };
+                bootstate::save(root, &state)?;
                 println!(
                     "HasardOS init: rollback limit reached, selecting active slot {}",
                     state.active
                 );
                 return Ok(state.active);
             }
-            let text = toml::to_string(&BootStateMirror {
+            let next_state = BootState {
                 active: state.active.clone(),
                 attempted: Some(attempted.clone()),
                 confirmed: false,
                 attempts: state.attempts,
-            })
-            .map_err(|error| format!("cannot encode boot state: {error}"))?;
-            let temporary = format!("{root}/boot/hasardos.bootstate.tmp");
-            fs::write(&temporary, text)
-                .map_err(|error| format!("cannot write boot state: {error}"))?;
-            fs::rename(&temporary, &path)
-                .map_err(|error| format!("cannot replace boot state: {error}"))?;
+            };
+            bootstate::save(root, &next_state)?;
             return Ok(attempted.clone());
         }
     }
     Ok(state.active)
 }
 
-#[derive(serde::Serialize)]
-struct BootStateMirror {
-    active: String,
-    attempted: Option<String>,
-    confirmed: bool,
-    attempts: u32,
-}
-
-fn confirm_selected_slot(root: &str) -> Result<(), String> {
-    let path = format!("{root}/boot/hasardos.bootstate");
-    let text =
-        fs::read_to_string(&path).map_err(|error| format!("cannot read {}: {error}", path))?;
-    let mut state: BootState =
-        toml::from_str(&text).map_err(|error| format!("invalid {}: {error}", path))?;
-    if let Some(attempted) = state.attempted.take() {
-        state.active = attempted;
-    }
+fn confirm_selected_slot(root: &str, selected_slot: &str) -> Result<(), String> {
+    let root = Path::new(root);
+    let mut state = bootstate::load(root)?;
+    bootstate::validate_slot(selected_slot)?;
+    state.active = selected_slot.to_string();
+    state.attempted = None;
     state.confirmed = true;
     state.attempts = 0;
-    let text = toml::to_string(&BootStateMirror {
-        active: state.active,
-        attempted: state.attempted,
-        confirmed: true,
-        attempts: 0,
-    })
-    .map_err(|error| format!("cannot encode boot state: {error}"))?;
-    let temporary = format!("{root}/boot/hasardos.bootstate.tmp");
-    fs::write(&temporary, text).map_err(|error| format!("cannot write boot state: {error}"))?;
-    fs::rename(&temporary, &path).map_err(|error| format!("cannot replace boot state: {error}"))
+    bootstate::save(root, &state)
 }
 
 struct TimerState {
@@ -134,7 +117,26 @@ fn place_started_service(service: &Service, pid: i32) -> Result<(), String> {
 pub fn run_init() -> i32 {
     println!("HasardOS init: PID 1 started");
     install_shutdown_handlers();
-    let selected_slot = match boot_select("") {
+    if let Err(error) = mount_cgroup2() {
+        eprintln!("HasardOS init: cannot initialize cgroup v2: {error}");
+        return 1;
+    }
+    let boot_root = match mount_boot_partition() {
+        Ok(true) => "/rootfs",
+        Ok(false) => "",
+        Err(error) => {
+            eprintln!("HasardOS init: cannot mount persistent boot state: {error}");
+            return 1;
+        }
+    };
+    let selected_by_bootloader = match kernel_boot_slot() {
+        Ok(slot) => slot,
+        Err(error) => {
+            eprintln!("HasardOS init: invalid bootloader slot: {error}");
+            return 1;
+        }
+    };
+    let selected_slot = match boot_select(boot_root, selected_by_bootloader.as_deref()) {
         Ok(slot) => slot,
         Err(error) => {
             eprintln!("HasardOS init: boot state unavailable: {error}");
@@ -142,10 +144,6 @@ pub fn run_init() -> i32 {
         }
     };
     println!("HasardOS init: selected boot slot {}", selected_slot);
-    if let Err(error) = mount_cgroup2() {
-        eprintln!("HasardOS init: cannot initialize cgroup v2: {error}");
-        return 1;
-    }
 
     let services =
         match super::config::load_services(std::path::Path::new("/etc/hasardos/services")) {
@@ -462,7 +460,7 @@ pub fn run_init() -> i32 {
         }
 
         if !boot_confirmed && Instant::now() >= confirmation_deadline {
-            match confirm_selected_slot("") {
+            match confirm_selected_slot(boot_root, &selected_slot) {
                 Ok(()) => {
                     boot_confirmed = true;
                     println!("HasardOS init: boot slot confirmed after stability period");

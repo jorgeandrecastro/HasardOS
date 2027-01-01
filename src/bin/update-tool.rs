@@ -5,6 +5,10 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "../bootstate.rs"]
+mod bootstate;
+use bootstate::BootState;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Slot {
     A,
@@ -27,29 +31,11 @@ impl Slot {
     }
 
     fn parse(value: &str) -> Result<Slot, String> {
+        bootstate::validate_slot(value)?;
         match value {
             "a" => Ok(Slot::A),
             "b" => Ok(Slot::B),
-            other => Err(format!("invalid slot name: {other}")),
-        }
-    }
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-struct BootState {
-    active: String,
-    attempted: Option<String>,
-    confirmed: bool,
-    attempts: u32,
-}
-
-impl BootState {
-    fn initial() -> BootState {
-        BootState {
-            active: "a".to_string(),
-            attempted: None,
-            confirmed: true,
-            attempts: 0,
+            _ => unreachable!(),
         }
     }
 }
@@ -218,27 +204,14 @@ fn bootstate_path(root: &Path) -> PathBuf {
 
 fn load_bootstate(root: &Path) -> Result<BootState, String> {
     let path = bootstate_path(root);
-    let text = fs::read_to_string(&path).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            "boot state not found".to_string()
-        } else {
-            format!("cannot read {}: {error}", path.display())
-        }
-    })?;
-    toml::from_str(&text).map_err(|error| format!("invalid boot state {}: {error}", path.display()))
+    if !path.exists() {
+        return Err("boot state not found".to_string());
+    }
+    bootstate::load(root)
 }
 
 fn save_bootstate(root: &Path, state: &BootState) -> Result<(), String> {
-    let path = bootstate_path(root);
-    fs::create_dir_all(path.parent().unwrap())
-        .map_err(|error| format!("cannot create boot state directory: {error}"))?;
-    let text =
-        toml::to_string(state).map_err(|error| format!("cannot encode boot state: {error}"))?;
-    let temporary = path.with_extension("bootstate.tmp");
-    fs::write(&temporary, text)
-        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
-    fs::rename(&temporary, &path)
-        .map_err(|error| format!("cannot atomically replace {}: {error}", path.display()))
+    bootstate::save(root, state)
 }
 
 fn prepare_slot(root: &Path, bundle: &Path) -> Result<(), String> {
@@ -263,7 +236,7 @@ fn prepare_slot(root: &Path, bundle: &Path) -> Result<(), String> {
 
     state.attempted = Some(target.name().to_string());
     state.confirmed = false;
-    state.attempts = state.attempts.saturating_add(1).min(3);
+    state.attempts = 0;
     save_bootstate(root, &state)?;
     println!(
         "Prepared slot {}; active remains slot {}",
@@ -426,7 +399,7 @@ release = 1
         assert_eq!(state.active, "a");
         assert_eq!(state.attempted.as_deref(), Some("b"));
         assert!(!state.confirmed);
-        assert_eq!(state.attempts, 1);
+        assert_eq!(state.attempts, 0);
 
         confirm_slot(root).unwrap();
         let state = load_bootstate(root).unwrap();
