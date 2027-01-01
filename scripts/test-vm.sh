@@ -24,6 +24,7 @@ grep -Fq "welcome" "$LOG"
 grep -Fq "heartbeat" "$LOG"
 grep -Eq "uptime_ms=[0-9]+ memory_kib=[0-9]+/[0-9]+ services_total=2" "$LOG"
 grep -Fq "wake=timer wake_pending=" "$LOG"
+grep -Eq "wake_events=[1-9][0-9]* last_wake_ms=[0-9]+" "$LOG"
 if grep -Fq "intentional exit" "$LOG"; then
     printf 'Default VM unexpectedly runs a crash test\n' >&2
     exit 1

@@ -29,14 +29,19 @@ fn show_status() -> Result<(), String> {
             .map(|code| code.to_string())
             .unwrap_or_else(|| "-".to_string());
         println!(
-            "{:<24} state={:<14} pid={:<6} restarts={:<4} last_exit={} wake={} wake_pending={}",
+            "{:<24} state={:<14} pid={:<6} restarts={:<4} last_exit={} wake={} wake_pending={} wake_events={} last_wake_ms={}",
             service.name,
             service.state,
             pid,
             service.restarts,
             exit,
             service.wake,
-            service.wake_pending
+            service.wake_pending,
+            service.wake_events,
+            service
+                .last_wake_ms
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "-".to_string())
         );
     }
     Ok(())

@@ -408,9 +408,9 @@ The default demo also prints the read-only service status through:
 PID 1 atomically publishes `/run/hasardos/status.toml`. The command reports the
 selected boot slot, uptime since PID 1 started, total/available memory and
 service counts. Each service reports its state, PID, restart count, last exit
-code, wake source (`none`, `timer` or `socket`) and pending-wake state. PID 1
-refreshes system metrics every second. The command does not start, stop or
-reconfigure services and no interactive shell is included.
+code, wake source (`none`, `timer` or `socket`), pending state, wake count and
+last wake time. PID 1 refreshes system metrics every second. The command does
+not start, stop or reconfigure services and no interactive shell is included.
 
 ## Service logs
 

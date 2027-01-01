@@ -203,6 +203,19 @@ fn set_service_status(
     publish_status(context, statuses);
 }
 
+fn record_wake(
+    statuses: &mut BTreeMap<String, ServiceStatus>,
+    context: StatusContext<'_>,
+    name: &str,
+) {
+    let Some(status) = statuses.get_mut(name) else {
+        return;
+    };
+    status.wake_events = status.wake_events.saturating_add(1);
+    status.last_wake_ms = Some(context.booted_at.elapsed().as_millis());
+    publish_status(context, statuses);
+}
+
 pub fn run_init() -> i32 {
     println!("HasardOS init: PID 1 started");
     install_shutdown_handlers();
@@ -346,6 +359,8 @@ pub fn run_init() -> i32 {
                     "none".to_string()
                 },
                 wake_pending: false,
+                wake_events: 0,
+                last_wake_ms: None,
             },
         );
     }
@@ -538,6 +553,7 @@ pub fn run_init() -> i32 {
             if let Some(socket) = sockets.get_mut(&name) {
                 socket.wake_pending = true;
             }
+            record_wake(&mut service_statuses, status_context, &name);
             consume_stream_connection(listener, stream);
 
             if !service_running(&running, &name) && !service_retrying(&retry_queue, &name) {
@@ -617,6 +633,7 @@ pub fn run_init() -> i32 {
             if let Some(timer) = timers.get_mut(&name) {
                 timer.wake_pending = true;
             }
+            record_wake(&mut service_statuses, status_context, &name);
 
             if !service_running(&running, &name) && !service_retrying(&retry_queue, &name) {
                 let service = timers[&name].service.clone();

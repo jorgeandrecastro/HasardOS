@@ -15,6 +15,8 @@ pub struct ServiceStatus {
     pub log_path: Option<String>,
     pub wake: String,
     pub wake_pending: bool,
+    pub wake_events: u64,
+    pub last_wake_ms: Option<u128>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
