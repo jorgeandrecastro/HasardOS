@@ -346,20 +346,22 @@ The secure-boot chain is not yet claimed as complete:
 Alpha test releases are published on
 [GitHub Releases](https://github.com/jorgeandrecastro/HasardOS/releases).
 
-For a published `vX.Y.Z` release:
+For example, for the `v0.1.1-alpha` release:
 
 ```sh
-curl -fLO https://github.com/jorgeandrecastro/HasardOS/releases/download/vX.Y.Z/HasardOS-x86_64-test.tar.zst
-curl -fLO https://github.com/jorgeandrecastro/HasardOS/releases/download/vX.Y.Z/SHA256SUMS
+curl -fLO https://github.com/jorgeandrecastro/HasardOS/releases/download/v0.1.1-alpha/HasardOS-x86_64-test.tar.zst
+curl -fLO https://github.com/jorgeandrecastro/HasardOS/releases/download/v0.1.1-alpha/SHA256SUMS
 
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 tar --zstd -xf HasardOS-x86_64-test.tar.zst
 ./run-hasardos-vm.sh
 ```
 
 The GitHub Release provides a top-level `SHA256SUMS` file and the bundle
-contains `SHA256SUMS` with the image and launcher entries. Run the check from
-the extracted directory:
+contains another `SHA256SUMS` with the image and launcher entries.
+`--ignore-missing` lets the top-level list verify the two downloaded files
+without requiring every release asset. After extraction, run the bundled
+check from that directory:
 
 ```sh
 sha256sum -c SHA256SUMS

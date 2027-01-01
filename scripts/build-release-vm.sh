@@ -16,8 +16,8 @@ cat > "$BUILD_DIR/run-hasardos-vm.sh" <<'EOF'
 #!/usr/bin/env sh
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-IMAGE="$ROOT_DIR/HasardOS-x86_64.qcow2"
+IMAGE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+IMAGE="$IMAGE_DIR/HasardOS-x86_64.qcow2"
 
 exec qemu-system-x86_64 \
     -machine q35 \
