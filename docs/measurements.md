@@ -47,3 +47,29 @@ Initial automated output should include at least:
 - QEMU memory: 128 MiB;
 - kernel `/init` handoff: `2.066070s` kernel uptime;
 - observed startup marker: `HasardOS init: PID 1 started`.
+
+## Image footprint - 2027-01-01
+
+Measured by `scripts/measure-image.sh` from the current x86_64 release
+artifacts:
+
+- Linux kernel: 13,603,840 bytes (13.0 MiB);
+- compressed initramfs: 4,719,210 bytes (4.50 MiB);
+- boot system total: 18,323,050 bytes (17.48 MiB);
+- uncompressed initramfs: 12,045,748 bytes (11.49 MiB);
+- raw image logical size: 536,870,912 bytes (512 MiB);
+- raw image allocated on the host: 56,164,352 bytes (53.56 MiB);
+- QCOW2 file: 52,953,088 bytes (50.50 MiB);
+- QCOW2 allocated on the host: 52,895,744 bytes (50.45 MiB);
+- downloadable test bundle: 40,017,396 bytes (38.16 MiB).
+
+The 512 MiB value is disk capacity, not consumed space. The bootable operating
+system payload is the kernel plus compressed initramfs. The sparse raw image
+and QCOW2 reserve 512 MiB virtually but occupy about 50-54 MiB on the host.
+
+Run the same measurement with:
+
+```sh
+./scripts/measure-image.sh
+./scripts/test-measurements.sh
+```
