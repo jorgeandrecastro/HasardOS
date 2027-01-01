@@ -4,7 +4,7 @@ use std::ffi::c_char;
 
 unsafe extern "C" {
     fn socket(domain: i32, kind: i32, protocol: i32) -> i32;
-    fn bind(fd: i32, address: *const SockAddrUn, length: u32) -> i32;
+    fn bind(fd: i32, address: *const std::ffi::c_void, length: u32) -> i32;
     fn listen(fd: i32, backlog: i32) -> i32;
     fn accept(fd: i32, address: *mut SockAddrUn, length: *mut u32) -> i32;
     fn close(fd: i32) -> i32;
@@ -48,7 +48,12 @@ pub fn create_socket(config: &SocketConfig) -> Result<i32, String> {
     // SAFETY: address and path are valid for the duration of each syscall.
     unsafe {
         let _ = unlink(path.as_ptr());
-        if bind(listener, &address, 2 + path_bytes.len() as u32) < 0 {
+        if bind(
+            listener,
+            (&address as *const SockAddrUn).cast(),
+            2 + path_bytes.len() as u32,
+        ) < 0
+        {
             let _ = close(listener);
             return Err(format!("bind() failed for {}", config.path));
         }

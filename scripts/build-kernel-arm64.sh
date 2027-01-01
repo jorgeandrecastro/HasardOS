@@ -39,6 +39,8 @@ make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" defconfig
     --enable ACPI \
     --enable VIRTIO_PCI \
     --enable VIRTIO_BLK \
+    --enable BRIDGE \
+    --enable VETH \
     --enable CGROUPS \
     --enable CGROUP_PIDS \
     --enable CGROUP_SCHED \

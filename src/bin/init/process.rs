@@ -1,4 +1,5 @@
 use super::config::{RestartPolicy, Service};
+use super::network;
 use std::collections::BTreeMap;
 use std::ffi::{CString, c_char};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +31,10 @@ unsafe extern "C" {
         data: *const c_char,
     ) -> i32;
     fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
+    fn pipe(file_descriptors: *mut i32) -> i32;
+    fn read(fd: i32, buffer: *mut u8, length: usize) -> isize;
+    fn write(fd: i32, buffer: *const u8, length: usize) -> isize;
+    fn close(fd: i32) -> i32;
 }
 
 fn seccomp_syscall(operation: u32, flags: u32, program: *const SockFprog) -> i64 {
@@ -387,7 +392,7 @@ fn apply_isolation(service: &Service) -> Result<(), String> {
     if isolation.ipc {
         flags |= CLONE_NEWIPC;
     }
-    if isolation.net {
+    if isolation.net || service.network.is_some() {
         flags |= CLONE_NEWNET;
     }
     if flags != 0 {
@@ -457,13 +462,49 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
         c_args.push(c_string(arg)?);
     }
 
+    let mut ready_pipe = [-1_i32; 2];
+    let mut proceed_pipe = [-1_i32; 2];
+    let needs_network = service.network.is_some();
+    if needs_network {
+        // SAFETY: each pipe points to two writable file descriptor slots.
+        if unsafe { pipe(ready_pipe.as_mut_ptr()) } < 0
+            || unsafe { pipe(proceed_pipe.as_mut_ptr()) } < 0
+        {
+            if ready_pipe[0] >= 0 {
+                unsafe {
+                    close(ready_pipe[0]);
+                    close(ready_pipe[1]);
+                }
+            }
+            return Err(format!(
+                "pipe() failed for {}: {}",
+                service.name,
+                std::io::Error::last_os_error()
+            ));
+        }
+    }
+
     // SAFETY: fork() is called in a single-threaded PID 1 process. The child
     // only performs async-signal-safe operations before execve.
     let pid = unsafe { fork() };
     if pid < 0 {
+        if needs_network {
+            unsafe {
+                close(ready_pipe[0]);
+                close(ready_pipe[1]);
+                close(proceed_pipe[0]);
+                close(proceed_pipe[1]);
+            }
+        }
         return Err(format!("fork failed for {}", service.name));
     }
     if pid == 0 {
+        if needs_network {
+            unsafe {
+                close(ready_pipe[0]);
+                close(proceed_pipe[1]);
+            }
+        }
         unsafe {
             let _ = setpgid(0, 0);
         }
@@ -473,8 +514,44 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
                 service.name, error
             );
             unsafe {
+                if needs_network {
+                    let failure = 0_u8;
+                    let _ = write(ready_pipe[1], &failure, 1);
+                    close(ready_pipe[1]);
+                }
                 _exit(126);
             }
+        }
+        if needs_network {
+            let ready = 1_u8;
+            let mut proceed = 0_u8;
+            unsafe {
+                if write(ready_pipe[1], &ready, 1) != 1
+                    || read(proceed_pipe[0], &mut proceed, 1) != 1
+                {
+                    _exit(126);
+                }
+                close(ready_pipe[1]);
+                close(proceed_pipe[0]);
+            }
+            if proceed != 1 {
+                unsafe {
+                    _exit(126);
+                }
+            }
+            if let Some(config) = &service.network
+                && let Err(error) =
+                    network::apply_network(config, Some(&network::peer_link_name(service)))
+            {
+                eprintln!(
+                    "HasardOS init: cannot apply network for {}: {}",
+                    service.name, error
+                );
+                unsafe {
+                    _exit(126);
+                }
+            }
+            println!("HasardOS init: network policy active for {}", service.name);
         }
         if let Err(error) = apply_seccomp(service) {
             eprintln!(
@@ -500,6 +577,36 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
         unsafe {
             let _ = execve(command.as_ptr(), argv.as_ptr(), [std::ptr::null()].as_ptr());
             _exit(127);
+        }
+    }
+    if needs_network {
+        unsafe {
+            close(ready_pipe[1]);
+            close(proceed_pipe[0]);
+        }
+        let mut ready = 0_u8;
+        // SAFETY: ready is writable and synchronization[0] is the read end.
+        if unsafe { read(ready_pipe[0], &mut ready, 1) } != 1 || ready != 1 {
+            unsafe {
+                close(ready_pipe[0]);
+                close(proceed_pipe[1]);
+            }
+            return Err(format!(
+                "service {} could not enter its network namespace",
+                service.name
+            ));
+        }
+        let prepared = network::prepare_service(service, pid);
+        let proceed = u8::from(prepared.is_ok());
+        // SAFETY: proceed_pipe[1] remains valid until it is closed.
+        let result = unsafe { write(proceed_pipe[1], &proceed, 1) };
+        unsafe {
+            close(ready_pipe[0]);
+            close(proceed_pipe[1]);
+        }
+        prepared?;
+        if result != 1 {
+            return Err(format!("cannot release {} for exec", service.name));
         }
     }
     Ok(pid)
