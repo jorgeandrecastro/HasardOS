@@ -367,6 +367,15 @@ check from that directory:
 sha256sum -c SHA256SUMS
 ```
 
+The default boot is intentionally small but visible:
+
+- `welcome` starts once and prints the HasardOS demo banner;
+- `heartbeat` sleeps until a TOML timer wakes it every two seconds;
+- no crash/restart-loop service is included in release images;
+- QEMU console output shows the PID 1 decisions and service wake events.
+
+Press `Ctrl-A`, then `X`, to leave QEMU.
+
 Download `HasardOS-x86_64-test.tar.zst`, extract it and run:
 
 ```sh

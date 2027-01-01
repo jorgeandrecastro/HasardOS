@@ -83,19 +83,24 @@ case "$SCENARIO" in
 default)
 cat > "$INITRAMFS/etc/hasardos/services/test.toml" <<'EOF'
 [service]
-name = "service-test"
+name = "welcome"
 command = "/bin/service-test"
-args = ["hello", "hasardos"]
-restart = "always"
+args = ["--demo-welcome"]
+restart = "never"
 backoff_ms = 250
 EOF
-cat > "$INITRAMFS/etc/hasardos/services/crash-test.toml" <<'EOF'
+cat > "$INITRAMFS/etc/hasardos/services/heartbeat.toml" <<'EOF'
 [service]
-name = "crash-test"
+name = "heartbeat"
 command = "/bin/service-test"
-args = ["--exit-after-ms", "500"]
-restart = "on-failure"
+args = ["--demo-heartbeat"]
+restart = "never"
 backoff_ms = 250
+
+[wake.timer]
+initial_ms = 1000
+interval_ms = 2000
+one_shot = false
 EOF
 ;;
 shutdown)

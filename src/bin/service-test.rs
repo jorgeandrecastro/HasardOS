@@ -31,6 +31,20 @@ fn main() {
         return;
     }
 
+    if args.iter().any(|arg| arg == "--demo-welcome") {
+        println!("=== HasardOS alpha demo ===");
+        println!("PID 1, typed TOML services, timers, sockets and least-privilege limits");
+        println!("Demo services: welcome (long-running) + heartbeat (timer-woken)");
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
+
+    if args.iter().any(|arg| arg == "--demo-heartbeat") {
+        println!("HasardOS demo: timer heartbeat");
+        return;
+    }
+
     if args.iter().any(|arg| arg == "--spawn-orphan") {
         let child_argv = [
             c"/bin/service-test".as_ptr(),

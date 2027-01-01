@@ -25,4 +25,8 @@ gzip -t "$ROOT_DIR/build/initramfs.cpio.gz"
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'init'
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'bin/service-test'
 gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'etc/hasardos/services/test.toml'
-gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'etc/hasardos/services/crash-test.toml'
+gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fx 'etc/hasardos/services/heartbeat.toml'
+if gzip -dc "$ROOT_DIR/build/initramfs.cpio.gz" | cpio -it | grep -Fq 'crash-test.toml'; then
+    printf 'Default initramfs contains the crash-test service.\n' >&2
+    exit 1
+fi

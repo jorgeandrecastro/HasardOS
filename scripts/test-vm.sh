@@ -15,4 +15,12 @@ fi
 
 grep -Fq "HasardOS init: PID 1 started" "$LOG"
 grep -Fq "selected boot slot" "$LOG"
+grep -Fq "=== HasardOS alpha demo ===" "$LOG"
+grep -Fq "HasardOS init: started welcome" "$LOG"
+grep -Fq "HasardOS init: timer wake started heartbeat" "$LOG"
+grep -Fq "HasardOS demo: timer heartbeat" "$LOG"
+if grep -Fq "intentional exit" "$LOG"; then
+    printf 'Default VM unexpectedly runs a crash test\n' >&2
+    exit 1
+fi
 printf 'PASS VM: 128 MiB QEMU profile boots HasardOS PID 1\n'
