@@ -10,6 +10,16 @@ file "$DISK"
 fdisk -l "$DISK" | grep -F 'Linux'
 
 MOUNT="$ROOT_DIR/build/disk-test-mnt"
+LOOP=
+cleanup() {
+    if mountpoint -q "$MOUNT" 2>/dev/null; then
+        sudo -A umount "$MOUNT"
+    fi
+    if [ -n "$LOOP" ] && losetup "$LOOP" >/dev/null 2>&1; then
+        sudo -A losetup --detach "$LOOP"
+    fi
+}
+trap cleanup EXIT INT TERM
 LOOP=$(sudo -A losetup --find --show --partscan "$DISK")
 PART="${LOOP}p1"
 mkdir -p "$MOUNT"
@@ -25,6 +35,7 @@ sudo -A grub-editenv "$MOUNT/boot/grub/grubenv" \
     set active=a attempted=b confirmed=false attempts=0
 sudo -A umount "$MOUNT"
 sudo -A losetup --detach "$LOOP"
+LOOP=
 
 log="$ROOT_DIR/build/qemu-disk.log"
 timeout --signal=TERM 20 "$ROOT_DIR/scripts/run-disk.sh" >"$log" 2>&1 || status=$?
@@ -59,5 +70,7 @@ if printf '%s\n' "$grub_env" | grep -Fq 'attempted='; then
 fi
 sudo -A umount "$MOUNT"
 sudo -A losetup --detach "$LOOP"
+LOOP=
+trap - EXIT INT TERM
 
 printf 'PASS disk: GRUB selects B and PID 1 persists confirmation on disk\n'

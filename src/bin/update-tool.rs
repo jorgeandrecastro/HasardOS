@@ -388,9 +388,11 @@ release = 1
         let _ = fs::remove_dir_all(root);
         let _ = fs::remove_dir_all(bundle);
         fs::create_dir_all(root.join("keys")).unwrap();
+        fs::create_dir_all(root.join("boot/grub")).unwrap();
         fs::create_dir_all(bundle).unwrap();
         fs::write(bundle.join("kernel"), b"kernel-a").unwrap();
         fs::write(bundle.join("initramfs.cpio.gz"), b"initramfs-a").unwrap();
+        fs::write(root.join("boot/grub/grubenv"), vec![b'#'; 1024]).unwrap();
 
         save_bootstate(root, &BootState::initial()).unwrap();
         prepare_slot(root, bundle).unwrap();
@@ -406,6 +408,10 @@ release = 1
         assert_eq!(state.active, "b");
         assert!(state.confirmed);
         assert_eq!(state.attempted, None);
+        let grub_environment = fs::read_to_string(root.join("boot/grub/grubenv")).unwrap();
+        assert!(grub_environment.contains("active=b\n"));
+        assert!(grub_environment.contains("confirmed=true\n"));
+        assert!(!grub_environment.contains("attempted="));
 
         fs::remove_dir_all(root).unwrap();
         fs::remove_dir_all(bundle).unwrap();

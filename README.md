@@ -236,6 +236,12 @@ Updates use a signed `tar.zst` bundle:
 - five-second stability period;
 - rollback after three failed attempts.
 
+The update tool writes the same state into
+`/boot/hasardos.bootstate` and GRUB's `/boot/grub/grubenv`. GRUB selects the
+active or candidate slot and increments the candidate attempt count before
+Linux starts. PID 1 mounts the ext4 partition, confirms the selected slot after
+five stable seconds, and synchronizes both files durably.
+
 Create test keys:
 
 ```sh
@@ -321,7 +327,9 @@ ARM64 tests use musl AArch64, Linux 6.12.117 and QEMU `virt` with 256 MiB.
 ```
 
 The disk test creates a 512 MiB MBR disk with an ext4 partition, GRUB i386-pc,
-slot A, slot B and an A/B bootstate file.
+slot A and slot B. It prepares slot B, verifies that GRUB boots it, waits for
+PID 1 confirmation, powers QEMU off and re-reads both persistent boot state
+files from the disk.
 
 Storage declarations can mount an explicit ext4 device read/write or read-only
 at an absolute `/data`-style path. A missing or invalid device fails closed and

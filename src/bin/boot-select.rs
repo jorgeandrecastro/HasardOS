@@ -1,48 +1,27 @@
-use serde::{Deserialize, Serialize};
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-#[derive(Debug, Deserialize, Serialize)]
-struct BootState {
-    active: String,
-    attempted: Option<String>,
-    confirmed: bool,
-    attempts: u32,
-}
+#[path = "../bootstate.rs"]
+mod bootstate;
+use bootstate::BootState;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug)]
 struct BootSelectInfo {
     slot: String,
     action: String,
 }
 
 fn load_state(root: &Path) -> Result<BootState, String> {
-    let path = root.join("boot/hasardos.bootstate");
-    let text = fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    toml::from_str(&text).map_err(|error| format!("invalid boot state {}: {error}", path.display()))
+    bootstate::load(root)
 }
 
 fn save_state(root: &Path, state: &BootState) -> Result<(), String> {
-    let path = root.join("boot/hasardos.bootstate");
-    fs::create_dir_all(path.parent().unwrap())
-        .map_err(|error| format!("cannot create boot directory: {error}"))?;
-    let text =
-        toml::to_string(state).map_err(|error| format!("cannot encode boot state: {error}"))?;
-    let temporary = root.join("boot/hasardos.bootstate.tmp");
-    fs::write(&temporary, text)
-        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
-    fs::rename(&temporary, &path)
-        .map_err(|error| format!("cannot replace {}: {error}", path.display()))
+    bootstate::save(root, state)
 }
 
 fn validate_slot(slot: &str) -> Result<(), String> {
-    if slot != "a" && slot != "b" {
-        return Err(format!("invalid slot name: {slot}"));
-    }
-    Ok(())
+    bootstate::validate_slot(slot)
 }
 
 fn select(root: &Path) -> Result<BootSelectInfo, String> {
@@ -128,6 +107,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn selects_active_slot_without_attempt() {

@@ -15,13 +15,11 @@ cargo build \
 
 mkdir -p "$INITRAMFS"
 mkdir -p "$INITRAMFS/boot"
-if [ ! -f "$INITRAMFS/boot/hasardos.bootstate" ]; then
 cat > "$INITRAMFS/boot/hasardos.bootstate" <<'EOF'
 active = "a"
 confirmed = true
 attempts = 0
 EOF
-fi
 rm -f "$INITRAMFS/init"
 cp "$ROOT_DIR/target/$TARGET/release/init" "$INITRAMFS/init"
 chmod 0755 "$INITRAMFS/init"
