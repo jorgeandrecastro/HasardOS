@@ -14,6 +14,8 @@ tar --zstd -C "$CHECK_DIR" -xf "$BUNDLE"
 (
     cd "$CHECK_DIR"
     sha256sum -c SHA256SUMS
+    grep -Fq "GNU GENERAL PUBLIC LICENSE" LICENSE
+    grep -Fq "Third-party notices" THIRD_PARTY_NOTICES.md
 )
 
 status=0

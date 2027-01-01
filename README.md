@@ -1,5 +1,10 @@
 # HasardOS
 
+![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL%203.0--only-blue.svg)
+![Rust 1.97](https://img.shields.io/badge/Rust-1.97-orange.svg)
+![Linux 6.12.117](https://img.shields.io/badge/Linux-6.12.117-green.svg)
+![Targets: x86_64 and arm64](https://img.shields.io/badge/Targets-x86__64%20%7C%20arm64-lightgrey.svg)
+
 **A tiny Rust PID 1 + signed A/B update Linux base for embedded edge boxes 
 built to sit between bare-metal RTOS stacks and bloated Yocto/systemd stacks.**
 
@@ -386,7 +391,8 @@ tar --zstd -xf HasardOS-x86_64-test.tar.zst
 ```
 
 The GitHub Release provides a top-level `SHA256SUMS` file and the bundle
-contains another `SHA256SUMS` with the image and launcher entries.
+contains another `SHA256SUMS` covering the image, launcher, GPL license and
+third-party notices.
 `--ignore-missing` lets the top-level list verify the two downloaded files
 without requiring every release asset. After extraction, run the bundled
 check from that directory:
@@ -544,6 +550,26 @@ HasardOS is not currently:
 Security features provide isolation and attack-surface reduction. They do not
 replace secure boot, hardware key storage, signed firmware, review, or
 operational monitoring.
+
+## Licensing
+
+HasardOS—the Rust PID 1, service supervisor, `boot-select`, `update-tool`,
+build scripts and documentation in this repository—is licensed under
+**GPL-3.0-only**. See [LICENSE](LICENSE).
+
+This follows the Linux-style boundary between an OS component and separate
+programs, but HasardOS itself is GPLv3 rather than the Linux kernel's GPLv2.
+Independently developed applications, services, firmware payloads and workloads
+that run separately on HasardOS do not automatically need to be published under
+GPLv3 and may be proprietary or differently licensed.
+
+This boundary is not a blanket exemption for copied or modified HasardOS
+source, linked code, kernel modules or derivative components. The actual
+technical integration determines the applicable obligations.
+
+Published disk images also contain upstream components under their own
+licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the component
+inventory and source/notice requirements.
 
 ## Source layout
 

@@ -29,11 +29,15 @@ exec qemu-system-x86_64 \
 EOF
 chmod 0755 "$BUILD_DIR/run-hasardos-vm.sh"
 
+cp "$ROOT_DIR/LICENSE" "$BUILD_DIR/LICENSE"
+cp "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$BUILD_DIR/THIRD_PARTY_NOTICES.md"
+
 sha256sum "$RAW" "$QCOW2" \
     > "$BUILD_DIR/HasardOS-SHA256.txt"
 (
     cd "$BUILD_DIR"
     sha256sum HasardOS-x86_64.qcow2 run-hasardos-vm.sh \
+        LICENSE THIRD_PARTY_NOTICES.md \
         > SHA256SUMS
 )
 
@@ -42,7 +46,9 @@ tar --zstd \
     -cf "$BUNDLE" \
     HasardOS-x86_64.qcow2 \
     run-hasardos-vm.sh \
-    SHA256SUMS
+    SHA256SUMS \
+    LICENSE \
+    THIRD_PARTY_NOTICES.md
 
 printf 'Raw disk: %s\n' "$RAW"
 printf 'QCOW2: %s\n' "$QCOW2"
