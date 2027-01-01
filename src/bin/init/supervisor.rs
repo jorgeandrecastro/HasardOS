@@ -41,8 +41,11 @@ fn boot_select(root: &str, selected_slot: Option<&str>) -> Result<String, String
             state.attempted = None;
             state.confirmed = true;
             state.attempts = 0;
-            bootstate::save(root, &state)?;
         }
+        // GRUB may hold stale state after power loss between the TOML and
+        // grubenv writes. Rewriting the state chosen by the bootloader repairs
+        // that split without confirming a candidate prematurely.
+        bootstate::save(root, &state)?;
         return Ok(selected.to_string());
     }
 
@@ -223,6 +226,7 @@ pub fn run_init() -> i32 {
         eprintln!("HasardOS init: cannot initialize cgroup v2: {error}");
         return 1;
     }
+
     let (boot_root, boot_storage) = match mount_boot_partition() {
         Ok(Some(storage)) => ("/rootfs", Some(storage)),
         Ok(None) => ("", None),
@@ -840,5 +844,61 @@ pub fn run_init() -> i32 {
     } else {
         println!("HasardOS init: shutdown complete");
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn recovery_root(name: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(name);
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("boot/grub")).unwrap();
+        root
+    }
+
+    #[test]
+    fn boot_reconciles_stale_grub_environment_after_confirmation() {
+        let root = recovery_root("hasardos-stale-confirmed-slot");
+        fs::write(
+            root.join("boot/hasardos.bootstate"),
+            "active = \"b\"\nconfirmed = true\nattempts = 0\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("boot/grub/grubenv"),
+            "# stale\nactive=a\nattempted=b\nconfirmed=false\nattempts=2\n",
+        )
+        .unwrap();
+
+        assert_eq!(boot_select(root.to_str().unwrap(), Some("b")).unwrap(), "b");
+        let grubenv = fs::read_to_string(root.join("boot/grub/grubenv")).unwrap();
+        assert!(grubenv.contains("active=b\n"));
+        assert!(grubenv.contains("confirmed=true\n"));
+        assert!(!grubenv.contains("attempted="));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn boot_cancels_unpublished_candidate_when_grub_selected_active() {
+        let root = recovery_root("hasardos-stale-candidate-slot");
+        fs::write(
+            root.join("boot/hasardos.bootstate"),
+            "active = \"a\"\nattempted = \"b\"\nconfirmed = false\nattempts = 0\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("boot/grub/grubenv"),
+            "# stale\nactive=a\nconfirmed=true\nattempts=0\n",
+        )
+        .unwrap();
+
+        assert_eq!(boot_select(root.to_str().unwrap(), Some("a")).unwrap(), "a");
+        let state = bootstate::load(&root).unwrap();
+        assert!(state.confirmed);
+        assert_eq!(state.attempted, None);
+        fs::remove_dir_all(root).unwrap();
     }
 }

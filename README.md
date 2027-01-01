@@ -251,7 +251,10 @@ The update tool writes the same state into
 `/boot/hasardos.bootstate` and GRUB's `/boot/grub/grubenv`. GRUB selects the
 active or candidate slot and increments the candidate attempt count before
 Linux starts. PID 1 mounts the ext4 partition, confirms the selected slot after
-five stable seconds, and synchronizes both files durably.
+five stable seconds, and synchronizes both files durably. If power is lost
+between the TOML and GRUB environment writes, PID 1 rewrites `grubenv` from the
+state selected by the bootloader. A candidate that GRUB did not select is
+cancelled instead of being applied by a later boot.
 
 Create test keys:
 

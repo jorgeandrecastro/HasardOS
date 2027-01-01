@@ -390,14 +390,12 @@ fn main() {
     if args.iter().any(|arg| arg == "--tcp-server") {
         let listener = TcpListener::bind("0.0.0.0:14443").expect("bind TCP test listener");
         println!("HasardOS service-test: TCP listen 0.0.0.0:14443");
-        for connection in listener.incoming().take(2) {
-            if let Ok(mut stream) = connection {
-                let mut buffer = [0_u8; 32];
-                if let Ok(size) = stream.read(&mut buffer) {
-                    let message = String::from_utf8_lossy(&buffer[..size]);
-                    println!("HasardOS service-test: TCP received {}", message.trim());
-                    let _ = stream.write_all(b"HASARDOS-TCP-ACK");
-                }
+        for mut stream in listener.incoming().take(2).flatten() {
+            let mut buffer = [0_u8; 32];
+            if let Ok(size) = stream.read(&mut buffer) {
+                let message = String::from_utf8_lossy(&buffer[..size]);
+                println!("HasardOS service-test: TCP received {}", message.trim());
+                let _ = stream.write_all(b"HASARDOS-TCP-ACK");
             }
         }
         return;
