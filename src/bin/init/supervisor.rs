@@ -6,7 +6,7 @@ use super::process::{
     should_restart, spawn, spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one,
 };
 use super::socket::{close_socket, consume_stream_connection, create_socket, socket_has_event};
-use super::storage::{apply_storage, mount_boot_partition};
+use super::storage::{MountedStorage, apply_storage, mount_boot_partition, unmount_storage};
 use crate::bootstate::{self, BootState};
 use std::collections::BTreeMap;
 use std::fs;
@@ -114,6 +114,23 @@ fn place_started_service(service: &Service, pid: i32) -> Result<(), String> {
     place_in_cgroup(&path, pid)
 }
 
+fn shutdown_storage(mounted_storage: &[MountedStorage]) -> bool {
+    let mut success = true;
+    for storage in mounted_storage.iter().rev() {
+        match unmount_storage(storage) {
+            Ok(()) => println!(
+                "HasardOS init: storage unmounted {} from {}",
+                storage.device, storage.mount_point
+            ),
+            Err(error) => {
+                eprintln!("HasardOS init: cannot unmount storage: {error}");
+                success = false;
+            }
+        }
+    }
+    success
+}
+
 pub fn run_init() -> i32 {
     println!("HasardOS init: PID 1 started");
     install_shutdown_handlers();
@@ -121,9 +138,9 @@ pub fn run_init() -> i32 {
         eprintln!("HasardOS init: cannot initialize cgroup v2: {error}");
         return 1;
     }
-    let boot_root = match mount_boot_partition() {
-        Ok(true) => "/rootfs",
-        Ok(false) => "",
+    let (boot_root, boot_storage) = match mount_boot_partition() {
+        Ok(Some(storage)) => ("/rootfs", Some(storage)),
+        Ok(None) => ("", None),
         Err(error) => {
             eprintln!("HasardOS init: cannot mount persistent boot state: {error}");
             return 1;
@@ -145,25 +162,90 @@ pub fn run_init() -> i32 {
     };
     println!("HasardOS init: selected boot slot {}", selected_slot);
 
+    let mut mounted_storage = Vec::<MountedStorage>::new();
+    if let Some(storage) = boot_storage {
+        mounted_storage.push(storage);
+    }
     let services =
         match super::config::load_services(std::path::Path::new("/etc/hasardos/services")) {
             Ok(services) => services,
             Err(error) => {
                 eprintln!("HasardOS init: {error}");
+                shutdown_storage(&mounted_storage);
                 return 1;
             }
         };
 
-    for service in &services {
-        if let Some(storage) = &service.storage {
-            if let Err(error) = apply_storage(storage) {
+    for (index, service) in services.iter().enumerate() {
+        let Some(storage) = &service.storage else {
+            continue;
+        };
+        for other_service in &services[index + 1..] {
+            let Some(other) = &other_service.storage else {
+                continue;
+            };
+            let conflict = (storage.data_device == other.data_device
+                && storage.data_mount != other.data_mount)
+                || (storage.data_mount == other.data_mount
+                    && storage.data_device != other.data_device)
+                || (storage.data_device == other.data_device
+                    && storage.data_mount == other.data_mount
+                    && storage.readonly != other.readonly);
+            if conflict {
                 eprintln!(
-                    "HasardOS init: cannot apply storage for {}: {error}",
-                    service.name
+                    "HasardOS init: conflicting storage mount for {}: {} on {}",
+                    other_service.name,
+                    other.data_device.as_deref().unwrap_or_default(),
+                    other.data_mount.as_deref().unwrap_or_default()
                 );
+                shutdown_storage(&mounted_storage);
                 return 1;
             }
-            println!("HasardOS init: storage mounted for {}", service.name);
+        }
+    }
+
+    for service in &services {
+        if let Some(storage) = &service.storage {
+            let device = storage.data_device.as_deref().unwrap_or_default();
+            let mount_point = storage.data_mount.as_deref().unwrap_or_default();
+            let already_mounted = mounted_storage
+                .iter()
+                .any(|mount| mount.device == device || mount.mount_point == mount_point);
+            if already_mounted {
+                let conflict = mounted_storage.iter().any(|mount| {
+                    (mount.device == device && mount.mount_point != mount_point)
+                        || (mount.mount_point == mount_point && mount.device != device)
+                        || (mount.device == device
+                            && mount.mount_point == mount_point
+                            && mount.readonly != storage.readonly)
+                });
+                if conflict {
+                    eprintln!(
+                        "HasardOS init: conflicting storage mount for {}: {} on {}",
+                        service.name, device, mount_point
+                    );
+                    shutdown_storage(&mounted_storage);
+                    return 1;
+                }
+            } else {
+                match apply_storage(storage) {
+                    Ok(mount) => {
+                        println!(
+                            "HasardOS init: storage mounted for {}: {} on {}",
+                            service.name, mount.device, mount.mount_point
+                        );
+                        mounted_storage.push(mount);
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "HasardOS init: cannot apply storage for {}: {}",
+                            service.name, error
+                        );
+                        shutdown_storage(&mounted_storage);
+                        return 1;
+                    }
+                }
+            }
         }
     }
 
@@ -481,7 +563,13 @@ pub fn run_init() -> i32 {
     for socket in sockets.values() {
         close_socket(socket.listener_fd, &socket.config.path);
     }
+    let shutdown_failed = !shutdown_storage(&mounted_storage);
     retry_queue.clear();
-    println!("HasardOS init: shutdown complete");
-    0
+    if shutdown_failed {
+        eprintln!("HasardOS init: shutdown incomplete");
+        1
+    } else {
+        println!("HasardOS init: shutdown complete");
+        0
+    }
 }

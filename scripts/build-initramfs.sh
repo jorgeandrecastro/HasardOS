@@ -274,7 +274,19 @@ cat > "$INITRAMFS/etc/hasardos/services/storage-test.toml" <<'EOF'
 [service]
 name = "storage-test"
 command = "/bin/service-test"
-args = ["--storage-write"]
+args = ["--storage-write", "--storage-shutdown"]
+restart = "never"
+backoff_ms = 100
+
+[storage]
+data_device = "/dev/vda"
+data_mount = "/data"
+readonly = false
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/storage-peer.toml" <<'EOF'
+[service]
+name = "storage-peer"
+command = "/bin/service-test"
 restart = "never"
 backoff_ms = 100
 
@@ -289,12 +301,38 @@ cat > "$INITRAMFS/etc/hasardos/services/storage-test.toml" <<'EOF'
 [service]
 name = "storage-test"
 command = "/bin/service-test"
-args = ["--storage-read"]
+args = ["--storage-read", "--storage-shutdown"]
 restart = "never"
 backoff_ms = 100
 
 [storage]
 data_device = "/dev/vda"
+data_mount = "/data"
+readonly = false
+EOF
+;;
+storage-conflict)
+cat > "$INITRAMFS/etc/hasardos/services/storage-a.toml" <<'EOF'
+[service]
+name = "storage-a"
+command = "/bin/service-test"
+restart = "never"
+backoff_ms = 100
+
+[storage]
+data_device = "/dev/vda"
+data_mount = "/data"
+readonly = false
+EOF
+cat > "$INITRAMFS/etc/hasardos/services/storage-b.toml" <<'EOF'
+[service]
+name = "storage-b"
+command = "/bin/service-test"
+restart = "never"
+backoff_ms = 100
+
+[storage]
+data_device = "/dev/vdb"
 data_mount = "/data"
 readonly = false
 EOF

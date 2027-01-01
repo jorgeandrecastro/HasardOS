@@ -346,6 +346,12 @@ Storage declarations can mount an explicit ext4 device read/write or read-only
 at an absolute `/data`-style path. A missing or invalid device fails closed and
 prevents the service from starting.
 
+PID 1 tracks every mounted filesystem and deduplicates identical declarations.
+Conflicting devices, mount points or read-only modes are rejected before any
+service starts. During shutdown, services exit first; each filesystem is then
+`syncfs`-synchronized and unmounted in reverse mount order. A failed sync or
+unmount makes shutdown incomplete and visible in the console log.
+
 ### UKI and Secure Boot status
 
 The repository can build a signed PE UKI with the kernel, initramfs and command

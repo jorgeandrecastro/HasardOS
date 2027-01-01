@@ -292,6 +292,12 @@ fn main() {
                 return;
             }
         }
+        if args.iter().any(|arg| arg == "--storage-shutdown") {
+            unsafe {
+                let _ = kill(getppid(), 15);
+            }
+            return;
+        }
         loop {
             thread::sleep(Duration::from_secs(3600));
         }
@@ -308,6 +314,12 @@ fn main() {
                 "HasardOS service-test: storage marker read failed {}",
                 error
             ),
+        }
+        if args.iter().any(|arg| arg == "--storage-shutdown") {
+            unsafe {
+                let _ = kill(getppid(), 15);
+            }
+            return;
         }
         loop {
             thread::sleep(Duration::from_secs(3600));

@@ -154,6 +154,13 @@ grep -Fq "cannot apply storage" "$ROOT_DIR/build/qemu-storage.log"
 printf 'PASS storage: missing explicit device fails closed\n'
 
 status=0
+run_scenario storage-conflict 12
+grep -Fq "conflicting storage mount for storage-b" "$ROOT_DIR/build/qemu-storage-conflict.log"
+grep -Fq "started storage-a" "$ROOT_DIR/build/qemu-storage-conflict.log" && exit 1 || true
+grep -Fq "started storage-b" "$ROOT_DIR/build/qemu-storage-conflict.log" && exit 1 || true
+printf 'PASS storage: conflicting declarations are rejected before service start\n'
+
+status=0
 run_scenario traffic 12
 grep -Fq "TCP listen 0.0.0.0:14443" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"
