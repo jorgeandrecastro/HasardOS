@@ -355,7 +355,7 @@ cat > "$INITRAMFS/etc/hasardos/services/tcp-client.toml" <<'EOF'
 [service]
 name = "tcp-client"
 command = "/bin/service-test"
-args = ["--tcp-client", "127.0.0.1"]
+args = ["--tcp-client", "10.42.0.20"]
 restart = "never"
 backoff_ms = 100
 
@@ -375,7 +375,7 @@ cat > "$INITRAMFS/etc/hasardos/services/udp-client.toml" <<'EOF'
 [service]
 name = "udp-client"
 command = "/bin/service-test"
-args = ["--udp-client", "127.0.0.1"]
+args = ["--udp-client", "10.42.0.21"]
 restart = "never"
 backoff_ms = 100
 

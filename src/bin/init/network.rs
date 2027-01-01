@@ -9,6 +9,7 @@ const AF_NETLINK: i32 = 16;
 const SOCK_RAW: i32 = 3;
 const NETLINK_ROUTE: i32 = 0;
 const RTM_NEWLINK: u16 = 16;
+const RTM_DELLINK: u16 = 17;
 const NLM_F_REQUEST: u16 = 1;
 const NLM_F_ACK: u16 = 4;
 const NLM_F_CREATE: u16 = 0x400;
@@ -108,11 +109,11 @@ fn string_attribute(message: &mut Vec<u8>, kind: u16, value: &str) {
     append_attribute(message, kind, &value);
 }
 
-fn newlink_message(payload: Vec<u8>) -> Vec<u8> {
+fn link_message(message_type: u16, flags: u16, payload: Vec<u8>) -> Vec<u8> {
     let header = NetlinkHeader {
         length: (size_of::<NetlinkHeader>() + payload.len()) as u32,
-        message_type: RTM_NEWLINK,
-        flags: NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL,
+        message_type,
+        flags,
         sequence: 1,
         pid: 0,
     };
@@ -207,7 +208,14 @@ fn create_bridge(name: &str) -> Result<(), String> {
     let mut payload = interface_bytes();
     string_attribute(&mut payload, IFLA_IFNAME, name);
     payload.extend_from_slice(&kind);
-    netlink_request(&newlink_message(payload), &format!("create bridge {name}"))
+    netlink_request(
+        &link_message(
+            RTM_NEWLINK,
+            NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL,
+            payload,
+        ),
+        &format!("create bridge {name}"),
+    )
 }
 
 fn create_veth(host: &str, service: &str) -> Result<(), String> {
@@ -227,7 +235,11 @@ fn create_veth(host: &str, service: &str) -> Result<(), String> {
     string_attribute(&mut payload, IFLA_IFNAME, host);
     payload.extend_from_slice(&link_info);
     netlink_request(
-        &newlink_message(payload),
+        &link_message(
+            RTM_NEWLINK,
+            NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL,
+            payload,
+        ),
         &format!("create veth {host}/{service}"),
     )
 }
@@ -307,6 +319,50 @@ pub fn prepare_service(service: &Service, pid: i32) -> Result<String, String> {
     busybox(&["ip", "link", "set", &host_link, "up"])?;
     busybox(&["ip", "link", "set", &peer_link, "netns", &pid.to_string()])?;
     Ok(peer_link)
+}
+
+pub fn cleanup_service(service: &Service) {
+    if service
+        .network
+        .as_ref()
+        .is_none_or(|config| config.mode == "disabled")
+    {
+        return;
+    }
+    let name = service_link_name(service);
+    let index = match fs::read_to_string(format!("/sys/class/net/{name}/ifindex"))
+        .ok()
+        .and_then(|value| value.trim().parse::<i32>().ok())
+    {
+        Some(index) => index,
+        None => return,
+    };
+    let mut payload = interface_bytes();
+    let header = InterfaceMessage {
+        family: 0,
+        padding: 0,
+        device_type: 0,
+        index,
+        flags: 0,
+        change: 0,
+    };
+    // SAFETY: InterfaceMessage is repr(C), has no pointers, and is copied as bytes.
+    payload[..size_of::<InterfaceMessage>()].copy_from_slice(unsafe {
+        slice::from_raw_parts(
+            (&header as *const InterfaceMessage).cast(),
+            size_of::<InterfaceMessage>(),
+        )
+    });
+    string_attribute(&mut payload, IFLA_IFNAME, &name);
+    if let Err(error) = netlink_request(
+        &link_message(RTM_DELLINK, NLM_F_REQUEST | NLM_F_ACK, payload),
+        &format!("delete veth {name}"),
+    ) {
+        eprintln!(
+            "HasardOS init: cannot remove network link for {}: {}",
+            service.name, error
+        );
+    }
 }
 
 pub fn apply_network(config: &NetworkConfig, link_name: Option<&str>) -> Result<(), String> {

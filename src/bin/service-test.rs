@@ -24,6 +24,18 @@ fn main() {
         "HasardOS service-test: pid {}, args={args:?}",
         std::process::id()
     );
+    if args.iter().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--network-policy" | "--tcp-server" | "--tcp-client" | "--udp-server" | "--udp-client"
+        )
+    }) && let Ok(namespace) = std::fs::read_link("/proc/self/ns/net")
+    {
+        println!(
+            "HasardOS service-test: netns={}",
+            namespace.to_string_lossy()
+        );
+    }
 
     if args.iter().any(|arg| arg == "--orphan-child") {
         thread::sleep(Duration::from_millis(500));
@@ -319,6 +331,7 @@ fn main() {
     }
 
     if args.iter().any(|arg| arg == "--tcp-client") {
+        thread::sleep(Duration::from_millis(750));
         let address = args
             .iter()
             .position(|arg| arg == "--tcp-client")
@@ -362,6 +375,7 @@ fn main() {
     }
 
     if args.iter().any(|arg| arg == "--udp-client") {
+        thread::sleep(Duration::from_millis(750));
         let socket = UdpSocket::bind("0.0.0.0:0").expect("bind UDP client");
         socket
             .set_read_timeout(Some(Duration::from_millis(1500)))

@@ -531,7 +531,6 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
                 {
                     _exit(126);
                 }
-                close(ready_pipe[1]);
                 close(proceed_pipe[0]);
             }
             if proceed != 1 {
@@ -548,8 +547,19 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
                     service.name, error
                 );
                 unsafe {
+                    let failure = 0_u8;
+                    let _ = write(ready_pipe[1], &failure, 1);
+                    close(ready_pipe[1]);
                     _exit(126);
                 }
+            }
+            let configured = 2_u8;
+            // SAFETY: ready_pipe[1] is the open synchronization writer.
+            unsafe {
+                if write(ready_pipe[1], &configured, 1) != 1 {
+                    _exit(126);
+                }
+                close(ready_pipe[1]);
             }
             println!("HasardOS init: network policy active for {}", service.name);
         }
@@ -600,13 +610,33 @@ pub fn spawn_with_listener(service: &Service, listener: Option<(i32, i32)>) -> R
         let proceed = u8::from(prepared.is_ok());
         // SAFETY: proceed_pipe[1] remains valid until it is closed.
         let result = unsafe { write(proceed_pipe[1], &proceed, 1) };
-        unsafe {
-            close(ready_pipe[0]);
-            close(proceed_pipe[1]);
-        }
-        prepared?;
+        unsafe { close(proceed_pipe[1]) };
         if result != 1 {
+            unsafe { close(ready_pipe[0]) };
             return Err(format!("cannot release {} for exec", service.name));
+        }
+        if let Err(error) = prepared {
+            unsafe {
+                close(ready_pipe[0]);
+                let mut status = 0;
+                let _ = waitpid(pid, &mut status, 0);
+            }
+            return Err(error);
+        }
+        let mut configured = 0_u8;
+        let configured_result =
+            // SAFETY: configured is writable and ready_pipe[0] is valid.
+            unsafe { read(ready_pipe[0], &mut configured, 1) };
+        unsafe { close(ready_pipe[0]) };
+        if configured_result != 1 || configured != 2 {
+            unsafe {
+                let mut status = 0;
+                let _ = waitpid(pid, &mut status, 0);
+            }
+            return Err(format!(
+                "service {} could not configure its network",
+                service.name
+            ));
         }
     }
     Ok(pid)

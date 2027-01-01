@@ -1,5 +1,6 @@
 use super::cgroup::{create_cgroup, mount_cgroup2, place_in_cgroup, remove_cgroup};
 use super::config::{Service, SocketConfig, TimerConfig};
+use super::network::cleanup_service;
 use super::process::{
     RunningService, SHUTDOWN_REQUESTED, backoff_duration, exit_code, install_shutdown_handlers,
     should_restart, spawn, spawn_with_listener, term_and_reap, unshare_pid_namespace, wait_one,
@@ -246,6 +247,7 @@ pub fn run_init() -> i32 {
     while !SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
         while let Some((pid, status)) = wait_one() {
             if let Some(mut entry) = running.remove(&pid) {
+                cleanup_service(&entry.service);
                 remove_cgroup(&entry.service);
                 println!(
                     "HasardOS init: {} (pid {}) exited with status {}",
@@ -466,6 +468,9 @@ pub fn run_init() -> i32 {
     }
 
     println!("HasardOS init: shutdown requested");
+    for running_service in running.values() {
+        cleanup_service(&running_service.service);
+    }
     term_and_reap(&mut running);
     for socket in &sockets {
         remove_cgroup(&socket.1.service);

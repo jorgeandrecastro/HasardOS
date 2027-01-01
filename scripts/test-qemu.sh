@@ -136,13 +136,14 @@ printf 'PASS latency: service scheduling overshoot measurement completed\n'
 
 status=0
 run_scenario network 12
-grep -Fq "network policy active" "$ROOT_DIR/build/qemu-network.log"
+grep -Fq "network policy active for network-test" "$ROOT_DIR/build/qemu-network.log"
+grep -Fq "HasardOS service-test: netns=net:[" "$ROOT_DIR/build/qemu-network.log"
 grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-network.log" && exit 1 || true
 printf 'PASS network: deny-default iptables policy loads from PID 1\n'
 
 status=0
 run_scenario dhcp 12
-grep -Fq "network policy active" "$ROOT_DIR/build/qemu-dhcp.log"
+grep -Fq "network policy active for dhcp-test" "$ROOT_DIR/build/qemu-dhcp.log"
 grep -Fq "lease of" "$ROOT_DIR/build/qemu-dhcp.log"
 grep -Fq "cannot apply network policy" "$ROOT_DIR/build/qemu-dhcp.log" && exit 1 || true
 printf 'PASS dhcp: lease is obtained and network policy is applied\n'
@@ -159,4 +160,9 @@ grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "TCP client received HASARDOS-TCP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "UDP client received HASARDOS-UDP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "TCP client denied/filtered" "$ROOT_DIR/build/qemu-traffic.log"
+namespace_count=$(grep -o 'netns=net:\\[[0-9]*\\]' "$ROOT_DIR/build/qemu-traffic.log" | sort -u | wc -l)
+if [ "$namespace_count" -lt 4 ]; then
+    printf 'Traffic services did not enter distinct network namespaces\n' >&2
+    exit 1
+fi
 printf 'PASS traffic: allowed TCP/UDP work and denied TCP is filtered\n'
