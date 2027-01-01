@@ -186,7 +186,9 @@ fn netlink_request(message: &[u8], description: &str) -> Result<(), String> {
     if received < size_of::<NetlinkHeader>() as isize {
         return Err(format!("short rtnetlink response for {description}"));
     }
-    let header = unsafe { &*response.as_ptr().cast::<NetlinkHeader>() };
+    // SAFETY: received bytes cover a complete header; read_unaligned permits
+    // netlink's byte buffer to have any native alignment.
+    let header = unsafe { std::ptr::read_unaligned(response.as_ptr().cast::<NetlinkHeader>()) };
     if header.message_type != NLMSG_ERROR || received < 20 {
         return Err(format!("unexpected rtnetlink response for {description}"));
     }

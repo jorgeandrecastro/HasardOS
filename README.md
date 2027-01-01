@@ -153,9 +153,18 @@ interface = "eth0"
 dns = ["10.0.2.3"]
 ```
 
+Every service with a `[network]` block automatically receives its own Linux
+network namespace. PID 1 creates a veth pair, attaches its host end to the
+`hasard0` bridge and moves the other end into the service namespace before
+`execve`. The configured interface, DHCP lease and iptables policy therefore
+belong only to that service.
+
 IP configuration and DHCP are handled through BusyBox. A deny-default iptables
-policy is applied after address configuration. Static and DHCP address formats
-are validated before PID 1 applies network state.
+policy is applied after address configuration. A `mode = "disabled"` service
+gets an isolated loopback-only namespace without a veth. Static and DHCP
+address formats are validated before PID 1 applies network state.
+
+The custom kernels enable `CONFIG_BRIDGE` and `CONFIG_VETH` for this mechanism.
 
 TCP/UDP traffic is exercised in QEMU. Allowed TCP and UDP ports receive ACK
 responses; a TCP client without an allow rule is refused or filtered.
@@ -191,7 +200,9 @@ wake.
 
 ## Isolation
 
-The Linux network namespace, mount namespace and UTS namespace are opt-in:
+PID, mount, UTS and IPC namespaces are opt-in as shown below. A network
+namespace is also created automatically for any service with a `[network]`
+block:
 
 ```toml
 [isolation]

@@ -160,9 +160,9 @@ grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "TCP client received HASARDOS-TCP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "UDP client received HASARDOS-UDP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "TCP client denied/filtered" "$ROOT_DIR/build/qemu-traffic.log"
-namespace_count=$(grep -o 'netns=net:\\[[0-9]*\\]' "$ROOT_DIR/build/qemu-traffic.log" | sort -u | wc -l)
+namespace_count=$(grep -o 'netns=net:\[[0-9]*\]' "$ROOT_DIR/build/qemu-traffic.log" | sort -u | wc -l)
 if [ "$namespace_count" -lt 4 ]; then
     printf 'Traffic services did not enter distinct network namespaces\n' >&2
     exit 1
 fi
-printf 'PASS traffic: allowed TCP/UDP work and denied TCP is filtered\n'
+printf 'PASS traffic: per-service TCP/UDP policies and namespaces are isolated\n'
