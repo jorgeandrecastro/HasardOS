@@ -8,6 +8,32 @@ OUTPUT="$BUILD_DIR/HasardOS-sources.tar.zst"
 KERNEL_SOURCE="$BUILD_DIR/kernel/linux-6.12.117.tar.xz"
 KERNEL_CHECKSUMS="$BUILD_DIR/kernel/sha256sums.asc"
 RT_PATCH="$BUILD_DIR/kernel/patch-6.12.117-rt23.patch.xz"
+KERNEL_URL="https://cdn.kernel.org/pub/linux/kernel/v6.x"
+RT_URL="https://cdn.kernel.org/pub/linux/kernel/projects/rt/6.12/older"
+
+mkdir -p "$BUILD_DIR/kernel"
+if [ ! -f "$KERNEL_SOURCE" ]; then
+    curl --fail --location --retry 3 \
+        "$KERNEL_URL/linux-6.12.117.tar.xz" \
+        --output "$KERNEL_SOURCE"
+fi
+if [ ! -f "$KERNEL_CHECKSUMS" ]; then
+    curl --fail --location --retry 3 \
+        "$KERNEL_URL/sha256sums.asc" \
+        --output "$KERNEL_CHECKSUMS"
+fi
+if [ ! -f "$RT_PATCH" ]; then
+    curl --fail --location --retry 3 \
+        "$RT_URL/patch-6.12.117-rt23.patch.xz" \
+        --output "$RT_PATCH"
+fi
+
+EXPECTED=$(grep "linux-6.12.117.tar.xz$" "$KERNEL_CHECKSUMS" | awk '{print $1}')
+ACTUAL=$(sha256sum "$KERNEL_SOURCE" | awk '{print $1}')
+if [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+    printf 'Linux source checksum mismatch for source bundle.\n' >&2
+    exit 1
+fi
 
 for required in "$KERNEL_SOURCE" "$KERNEL_CHECKSUMS" "$RT_PATCH" \
     "$ROOT_DIR/kernel/config-x86_64" "$ROOT_DIR/kernel/config-arm64"
