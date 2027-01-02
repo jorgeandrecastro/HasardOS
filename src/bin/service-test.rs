@@ -31,8 +31,24 @@ fn main() {
         )
     }) && let Ok(namespace) = std::fs::read_link("/proc/self/ns/net")
     {
+        let network_case = if args.iter().any(|arg| arg == "--tcp-server") {
+            "tcp-server"
+        } else if args.iter().any(|arg| arg == "--udp-server") {
+            "udp-server"
+        } else if args.iter().any(|arg| arg == "--tcp-client") {
+            if args.iter().any(|arg| arg == "127.0.0.1") {
+                "denied-tcp"
+            } else {
+                "tcp-client"
+            }
+        } else if args.iter().any(|arg| arg == "--udp-client") {
+            "udp-client"
+        } else {
+            "network-policy"
+        };
         println!(
-            "HasardOS service-test: netns={}",
+            "HasardOS service-test: netns-case={} netns={}",
+            network_case,
             namespace.to_string_lossy()
         );
     }

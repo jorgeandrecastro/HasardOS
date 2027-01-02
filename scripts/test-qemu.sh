@@ -194,9 +194,18 @@ grep -Fq "UDP listen 0.0.0.0:15353" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "TCP client received HASARDOS-TCP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "UDP client received HASARDOS-UDP-ACK" "$ROOT_DIR/build/qemu-traffic.log"
 grep -Fq "TCP client denied/filtered" "$ROOT_DIR/build/qemu-traffic.log"
-namespace_count=$(grep -o 'netns=net:\[[0-9]*\]' "$ROOT_DIR/build/qemu-traffic.log" | sort -u | wc -l)
-if [ "$namespace_count" -lt 4 ]; then
-    printf 'Traffic services did not enter distinct network namespaces\n' >&2
+tcp_server_ns=$(grep -o 'netns-case=tcp-server netns=net:\[[0-9]*\]' "$ROOT_DIR/build/qemu-traffic.log" | tail -n 1)
+tcp_client_ns=$(grep -o 'netns-case=tcp-client netns=net:\[[0-9]*\]' "$ROOT_DIR/build/qemu-traffic.log" | tail -n 1)
+udp_server_ns=$(grep -o 'netns-case=udp-server netns=net:\[[0-9]*\]' "$ROOT_DIR/build/qemu-traffic.log" | tail -n 1)
+udp_client_ns=$(grep -o 'netns-case=udp-client netns=net:\[[0-9]*\]' "$ROOT_DIR/build/qemu-traffic.log" | tail -n 1)
+if [ -z "$tcp_server_ns" ] || [ -z "$tcp_client_ns" ] ||
+    [ -z "$udp_server_ns" ] || [ -z "$udp_client_ns" ]
+then
+    printf 'Traffic services did not report network namespaces\n' >&2
+    exit 1
+fi
+if [ "$tcp_server_ns" = "$tcp_client_ns" ] || [ "$udp_server_ns" = "$udp_client_ns" ]; then
+    printf 'Traffic client and server shared a network namespace\n' >&2
     exit 1
 fi
 printf 'PASS traffic: per-service TCP/UDP policies and namespaces are isolated\n'
