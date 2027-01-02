@@ -85,4 +85,7 @@ grep -Fq "selected boot slot a" "$ROOT_DIR/build/qemu-release-vm.log"
 printf '[extra] release footprint measurements\n'
 "$ROOT_DIR/scripts/measure-image.sh" >/dev/null
 
+printf '[extra] corresponding-source bundle\n'
+"$ROOT_DIR/scripts/test-source-bundle.sh"
+
 printf 'PASS release: all HasardOS release checks completed\n'

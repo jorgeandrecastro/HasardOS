@@ -526,6 +526,9 @@ The release gate has passed repeatedly in this environment:
 
 GitHub Actions runs this same gate on pushes and pull requests. Tagged assets
 are published only from a separate job that requires the validation job.
+Each tagged release also publishes `HasardOS-sources.tar.zst`, containing the
+exact repository snapshot, Linux source archive, PREEMPT_RT patch, kernel
+configurations and source manifest for Debian-derived components.
 
 A 1000-cycle 1 ms sleep test in QEMU measured scheduling overshoot. The result
 is useful for repeatability comparisons but is not a physical latency or
