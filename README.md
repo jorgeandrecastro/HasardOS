@@ -478,6 +478,9 @@ Requirements:
 
 The primary test artifact is `HasardOS-x86_64.qcow2`. The raw fallback is
 `hasardos.img`; both are 512 MiB BIOS/GRUB disks.
+`HasardOS-sources.tar.zst` provides the exact HasardOS repository snapshot,
+Linux source archive, PREEMPT_RT patch, kernel configurations and Debian
+source-package manifest for the release.
 
 The 512 MiB disk capacity is not the occupied footprint. The exact kernel,
 initramfs, QCOW2 and bundle sizes vary with the release artifacts. Run

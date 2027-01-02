@@ -17,6 +17,8 @@ tar --zstd -C "$CHECK_DIR" -xf "$BUNDLE"
     test -f hasardos/LICENSE
     test -f hasardos/Cargo.lock
     test -f hasardos/THIRD_PARTY_NOTICES.md
+    test ! -e hasardos/kernel/bzImage-rt
+    test ! -e hasardos/kernel/Image
     test -f kernel/linux-6.12.117.tar.xz
     test -f kernel/patch-6.12.117-rt23.patch.xz
     test -f kernel/config-x86_64

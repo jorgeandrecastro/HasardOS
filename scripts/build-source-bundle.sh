@@ -23,6 +23,10 @@ mkdir -p "$SOURCE_DIR/kernel"
 
 git -C "$ROOT_DIR" archive --format=tar --prefix=hasardos/ HEAD |
     tar -C "$SOURCE_DIR" -xf -
+rm -f \
+    "$SOURCE_DIR/hasardos/kernel/bzImage" \
+    "$SOURCE_DIR/hasardos/kernel/bzImage-rt" \
+    "$SOURCE_DIR/hasardos/kernel/Image"
 
 cp "$KERNEL_SOURCE" "$SOURCE_DIR/kernel/"
 cp "$KERNEL_CHECKSUMS" "$SOURCE_DIR/kernel/"
